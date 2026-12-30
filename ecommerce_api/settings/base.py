@@ -270,6 +270,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "Addresses", "description": "Delivery addresses of the current user."},
         {"name": "Shipping", "description": "Cities and shipping costs."},
         {"name": "Products", "description": "Products, search and recommendations."},
+        {"name": "Variants", "description": "Versions of a product that are sold separately, like sizes and colours."},
         {"name": "Wishlist", "description": "Saved products of the current user."},
         {"name": "Reports", "description": "Numbers for staff."},
         {"name": "Reviews", "description": "Endpoints for managing product reviews."},

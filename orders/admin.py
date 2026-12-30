@@ -20,8 +20,8 @@ class OrderItemInline(admin.TabularInline):
 
     model = OrderItem
     extra = 0
-    autocomplete_fields = ('product',)
-    readonly_fields = ('product_name', 'unit_price', 'price')
+    autocomplete_fields = ('product', 'variant')
+    readonly_fields = ('title', 'sku', 'unit_price', 'price')
 
 
 class ReadOnlyInline(admin.TabularInline):

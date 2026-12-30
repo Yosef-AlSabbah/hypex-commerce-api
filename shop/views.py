@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -21,12 +22,13 @@ from ecommerce_api.core.permissions import IsOwnerOrStaff
 from orders.models import Order
 from shop.filters import InStockFilterBackend, ProductFilter, ProductSearchFilterBackend
 
-from .models import Category, Product, Review, WishlistItem
+from .models import Category, Product, ProductVariant, Review, WishlistItem
 from .recommender import Recommender
 from .serializers import (
     CategorySerializer,
     ProductDetailSerializer,
     ProductSerializer,
+    ProductVariantSerializer,
     ReviewSerializer,
     WishlistItemSerializer,
 )
@@ -267,7 +269,7 @@ class ProductViewSet(PaginationMixin, viewsets.ModelViewSet):
     )
     @action(detail=False, methods=['get'], pagination_class=None, permission_classes=[permissions.AllowAny])
     def recommendations(self, request):
-        products = Recommender().suggest_for_user(request.user, cart_product_ids=Cart(request).cart)
+        products = Recommender().suggest_for_user(request.user, cart_product_ids=Cart(request).product_ids)
         return Response(self.get_serializer(products, many=True).data)
 
     @action(detail=False, methods=[r'get'], url_path=r'user-products', url_name=r'user-products')
@@ -282,6 +284,112 @@ class ProductViewSet(PaginationMixin, viewsets.ModelViewSet):
             return Response({"detail": "Authentication required to view your products."}, status=401)
         page = self.paginate_queryset(queryset)
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+
+VARIANT_NOT_FOUND = OpenApiResponse(description='There is no such product or variant.')
+VARIANT_ERRORS = {
+    400: OpenApiResponse(description='Invalid or duplicate options, or a duplicate SKU.'),
+    401: OpenApiResponse(description='Authentication required.'),
+    403: OpenApiResponse(description='Only the seller of the product and staff can do this.'),
+    404: VARIANT_NOT_FOUND,
+}
+
+
+@extend_schema(tags=['Variants'], parameters=[OpenApiParameter('product_slug', str, OpenApiParameter.PATH)])
+@extend_schema_view(
+    list=extend_schema(
+        operation_id='variant_list',
+        summary='List the variants of a product',
+        description='Everybody sees the active variants. The seller of the product and staff see all of them.',
+        responses={200: ProductVariantSerializer(many=True), 404: VARIANT_NOT_FOUND},
+    ),
+    retrieve=extend_schema(
+        operation_id='variant_retrieve',
+        summary='Get a variant',
+        responses={200: ProductVariantSerializer, 404: VARIANT_NOT_FOUND},
+    ),
+    create=extend_schema(
+        operation_id='variant_create',
+        summary='Add a variant',
+        description='The first variant replaces the price and stock of the product itself. From then on customers '
+        'have to choose a variant.',
+        responses={201: ProductVariantSerializer, **VARIANT_ERRORS},
+        examples=[
+            OpenApiExample(
+                'A red shirt in size M',
+                value={'options': {'Color': 'Red', 'Size': 'M'}, 'sku': 'SHIRT-RED-M', 'price': '24.99', 'stock': 40},
+                request_only=True,
+            )
+        ],
+    ),
+    update=extend_schema(
+        operation_id='variant_update',
+        summary='Replace a variant',
+        responses={200: ProductVariantSerializer, **VARIANT_ERRORS},
+    ),
+    partial_update=extend_schema(
+        operation_id='variant_partial_update',
+        summary='Change a variant',
+        description='For example its price or stock.',
+        responses={200: ProductVariantSerializer, **VARIANT_ERRORS},
+    ),
+    destroy=extend_schema(
+        operation_id='variant_destroy',
+        summary='Delete a variant',
+        description='A variant that was already ordered is only deactivated, so that canceled orders can return '
+        'their items to its stock.',
+        responses={
+            204: OpenApiResponse(description='The variant is no longer sold.'),
+            401: VARIANT_ERRORS[401],
+            403: VARIANT_ERRORS[403],
+            404: VARIANT_NOT_FOUND,
+        },
+    ),
+)
+class ProductVariantViewSet(viewsets.ModelViewSet):
+    """The versions of a product that are sold separately, for example sizes and colours."""
+
+    queryset = ProductVariant.objects.none()
+    serializer_class = ProductVariantSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    pagination_class = None
+    lookup_url_kwarg = 'variant_id'
+    lookup_value_converter = 'uuid'
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        products = Product.objects.all()
+        if request.method not in permissions.SAFE_METHODS:
+            # Orders lock the product too, so stock, prices and options do not change in the meantime.
+            products = products.select_for_update()
+        self.product = get_object_or_404(products, slug=kwargs['product_slug'])
+        self.is_seller = request.user.is_staff or self.product.user_id == request.user.pk
+        if request.method not in permissions.SAFE_METHODS and not self.is_seller:
+            raise PermissionDenied()
+
+    @transaction.atomic
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        if response.status_code >= 400:
+            transaction.set_rollback(True)
+        return response
+
+    def get_queryset(self):
+        variants = self.product.variants.all()
+        return variants if self.is_seller else variants.filter(active=True)
+
+    def perform_create(self, serializer):
+        serializer.save(product=self.product)
+
+    def perform_destroy(self, variant):
+        if variant.order_items.exists():
+            variant.active = False
+            variant.save()
+        else:
+            variant.delete()
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'product': getattr(self, 'product', None)}
 
 
 @extend_schema_view(
