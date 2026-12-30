@@ -18,7 +18,7 @@ class LivenessTest(SimpleTestCase):
 
 class ApiDescriptionTest(SimpleTestCase):
     def test_it_is_complete(self):
-        call_command('spectacular', '--fail-on-warn', '--file', os.devnull)
+        call_command('spectacular', '--validate', '--fail-on-warn', '--file', os.devnull)
 
 
 class PublicPagesTest(TestCase):

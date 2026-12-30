@@ -14,6 +14,10 @@ class CustomPageNumberPagination(PageNumberPagination):
     # Query parameter for the page number
     page_query_param = 'page'
 
+    def get_paginated_response_schema(self, schema):
+        """Only the data. `ApiSchema` describes the format around it, as for every other response."""
+        return schema
+
     def get_paginated_response(self, data):
         """
         Generate a paginated response using the standardized API response format.

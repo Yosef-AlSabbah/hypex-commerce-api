@@ -2,12 +2,13 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.forms.models import model_to_dict
 
 from account.models import Address
 from coupons.models import Coupon
-from shop.models import Product
+from shop.models import Product, ProductVariant, describe_options
 
 User = get_user_model()
 
@@ -172,6 +173,12 @@ class OrderItem(models.Model):
     unit_price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, editable=False, help_text="Price of one unit when it was ordered."
     )
+    # Empty for products without variants, and for a variant that was deleted.
+    variant = models.ForeignKey(
+        ProductVariant, related_name='order_items', on_delete=models.SET_NULL, null=True, blank=True
+    )
+    variant_options = models.JSONField(default=dict, blank=True, editable=False)
+    sku = models.CharField('SKU', max_length=64, blank=True, editable=False)
     quantity = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
@@ -187,7 +194,8 @@ class OrderItem(models.Model):
     def price(self):
         unit_price = self.unit_price
         if unit_price is None:
-            unit_price = self.product.price if self.product else Decimal(0)
+            article = self.variant or self.product
+            unit_price = article.price if article else Decimal(0)
         return unit_price * self.quantity
 
     def save(self, *args, **kwargs):
@@ -195,11 +203,28 @@ class OrderItem(models.Model):
         super().save(*args, **kwargs)
 
     def remember_product(self):
-        """Copy the name and price, so that later changes to the product do not change the order."""
+        """Copy the name, options and price, so that later changes to the product do not change the order."""
         if self.product:
             self.product_name = self.product_name or self.product.name
             if self.unit_price is None:
-                self.unit_price = self.product.price
+                self.unit_price = (self.variant or self.product).price
+        if self.variant:
+            self.variant_options = self.variant_options or self.variant.options
+            self.sku = self.sku or self.variant.sku
+
+    def clean(self):
+        if self.product and self.pk is None:
+            if self.variant is None and self.product.has_variants:
+                raise ValidationError({'variant': 'Choose a variant of this product.'})
+            if self.variant and self.variant.product_id != self.product_id:
+                raise ValidationError({'variant': 'This is not a variant of the product.'})
+
+    @property
+    def title(self):
+        """The name for people, for example "T-shirt (Color: Red, Size: M)"."""
+        if self.variant_options:
+            return f'{self.product_name} ({describe_options(self.variant_options)})'
+        return self.product_name
 
     def __str__(self):
         return f"Order Item: {self.product_name} (Order ID: {self.order_id})"

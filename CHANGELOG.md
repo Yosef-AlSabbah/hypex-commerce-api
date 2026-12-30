@@ -10,6 +10,24 @@ All notable changes to this project are documented in this file. The format is b
 - `/auth/me/` needs `current_password` to change the password, like `/auth/set-password/`. Clients that change
   the password there have to send it. Accounts without a password can still set one.
 
+### Added
+
+- Variants of a product, such as sizes and colours, with their own price, stock and article number:
+  `/api/v1/products/<slug>/variants/`. Products without variants work as before.
+- `variant_id` when something is added to the cart or removed from it, and the chosen variant in carts and orders.
+- The API documentation shows what the API really sends: the format around every response, all errors, pages, and
+  how to sign in. The tests compare every response with it.
+
+### Fixed
+
+- Changing a product while somebody buys it no longer brings back the stock from before the purchase.
+
+### Changed
+
+- In the OpenAPI description, requests and responses have separate schemas (`Product` and `ProductRequest`), and
+  names like `product\_list` lost their backslash. Generate your client again if you use a generated one.
+  The API itself did not change.
+
 ## [2.0.0] - 2026-12-25
 
 ### Security

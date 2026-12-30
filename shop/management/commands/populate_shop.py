@@ -11,7 +11,7 @@ from django.utils import timezone
 from PIL import Image, ImageDraw
 
 from orders.models import Order, OrderItem
-from shop.models import Category, Product, Review
+from shop.models import Category, Product, ProductVariant, Review
 
 User = get_user_model()
 
@@ -56,6 +56,11 @@ PRODUCTS = [
         'description': 'Comfortable 100% cotton t-shirt in various colors.',
         'price': Decimal('24.99'),
         'stock': 200,
+        'variants': [
+            {'options': {'Color': color, 'Size': size}, 'sku': f'SHIRT-{color}-{size}'.upper(), 'stock': 20}
+            for color in ('Black', 'White')
+            for size in ('S', 'M', 'L')
+        ],
         'category': 'Clothing',
         'tags': ['clothing', 'cotton', 'casual', 'shirt'],
     },
@@ -166,6 +171,8 @@ class Command(BaseCommand):
                 product.thumbnail.save('demo.png', self.draw_picture(product.name), save=False)
             product.save()
             product.tags.set(data['tags'])
+            for variant in data.get('variants', ()):
+                ProductVariant.objects.create(product=product, price=product.price, **variant)
             created += 1
 
         if not options['no_orders']:
@@ -187,7 +194,8 @@ class Command(BaseCommand):
                     continue  # Not everybody buys the same.
                 order = Order.objects.create(user=customer, status=Order.Status.DELIVERED)
                 for name in names:
-                    OrderItem.objects.create(order=order, product=products[name], quantity=1)
+                    product = products[name]
+                    OrderItem.objects.create(order=order, product=product, variant=product.variants.first(), quantity=1)
                 order.calculate_total_payable()
                 order.payment_status = Order.PaymentStatus.SUCCESS
                 order.save()

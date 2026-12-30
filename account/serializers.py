@@ -106,6 +106,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return instance
 
 
+class RegisteredUserSerializer(serializers.ModelSerializer):
+    """What a new user gets back. Only for the description of the API."""
+
+    class Meta:
+        model = User
+        fields = ["id", "email", "username", "first_name", "last_name", "phone_number"]
+
+
 class RefreshTokenSerializer(serializers.Serializer):
     refresh = serializers.CharField(required=True, help_text="Refresh token to be blacklisted")
 
