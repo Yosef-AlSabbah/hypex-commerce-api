@@ -4,7 +4,7 @@ from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail
 
-from shop.models import Product
+from shop.models import Product, ProductVariant
 
 from .models import Order
 
@@ -46,12 +46,15 @@ def send_order_status_email(order_id, status):
 
 
 @shared_task
-def send_low_stock_email(product_ids):
-    """Tell the sellers which of their products are running out."""
+def send_low_stock_email(product_ids, variant_ids=()):
+    """Tell the sellers which of their products and variants are running out."""
     lines = defaultdict(list)
     for product in Product.objects.filter(pk__in=product_ids).select_related('user').order_by('name'):
         if product.user.has_real_email:
             lines[product.user.email].append(f'{product.name}: {product.stock} left')
+    for variant in ProductVariant.objects.filter(pk__in=variant_ids).select_related('product__user'):
+        if variant.product.user.has_real_email:
+            lines[variant.product.user.email].append(f'{variant}: {variant.stock} left')
     for email, products in lines.items():
         message = 'These products are running out:\n\n' + '\n'.join(products)
         send_mail('Low stock', message, settings.DEFAULT_FROM_EMAIL, [email])

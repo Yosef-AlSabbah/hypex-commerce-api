@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.http import Http404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -25,7 +26,10 @@ class CityListAPIView(APIView):
         operation_id='shipping_cities',
         description='The cities that the shipping provider delivers to, with their codes. Cached for a day.',
         tags=['Shipping'],
-        responses={200: OpenApiResponse(description='The answer of the shipping provider.')},
+        responses={
+            200: OpenApiResponse(OpenApiTypes.ANY, description='The answer of the shipping provider.'),
+            500: OpenApiResponse(description='The shipping provider could not be reached.'),
+        },
     )
     def get(self, request):
         cache_key = f'shipping:{settings.SHIPPING_PROVIDER}:cities'
@@ -49,9 +53,13 @@ class CalculateShippingCostAPIView(APIView):
         tags=['Shipping'],
         request=inline_serializer('ShippingCostRequest', {'order_id': serializers.UUIDField()}),
         responses={
-            200: OpenApiResponse(description='The new shipping cost.'),
+            200: OpenApiResponse(
+                inline_serializer('ShippingCost', {'shipping_cost': serializers.FloatField()}),
+                description='The new shipping cost.',
+            ),
             400: OpenApiResponse(description='No order id, no address, or the order can no longer be changed.'),
             404: OpenApiResponse(description='The user has no such order.'),
+            500: OpenApiResponse(description='The shipping provider gave no quote.'),
         },
     )
     def post(self, request):

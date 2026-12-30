@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.db.models import Count, DateField, DecimalField, F, Sum
 from django.db.models.functions import Coalesce, TruncDay, TruncMonth, TruncWeek
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
@@ -111,7 +111,7 @@ class SalesReportAPIView(APIView):
         description='Sales in a period, for staff. Counts orders that were paid and not canceled.',
         tags=['Reports'],
         parameters=[ReportParameters],
-        responses=SalesReportSerializer,
+        responses={200: SalesReportSerializer, 400: OpenApiResponse(description='The period is not valid.')},
     )
     def get(self, request):
         parameters = ReportParameters(data=request.query_params)

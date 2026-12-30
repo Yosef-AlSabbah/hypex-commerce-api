@@ -12,7 +12,7 @@ from rest_framework.exceptions import ValidationError
 
 from coupons.models import Coupon
 from payment.models import Payment
-from shop.models import Product
+from shop.models import Product, ProductVariant
 
 from .models import Order, OrderItem, OrderStatusChange, round_money
 from .tasks import send_low_stock_email, send_order_confirmation_email, send_order_status_email
@@ -27,38 +27,104 @@ class InsufficientStock(Exception):
         super().__init__(self.message)
 
 
+class VariantNeeded(InsufficientStock):
+    """The product has variants, and nobody knows which one is meant."""
+
+    def __init__(self, product_name):
+        super().__init__(product_name)
+        self.message = f'Choose a variant of {product_name}.'
+
+
+def lock_articles(keys, strict=True):
+    """
+    Lock what is about to be bought or returned, and return it by key.
+
+    A key is a product id and a variant id, which is None for a product without variants. The article is
+    the variant or the product: both have a price and a stock. Unknown keys are left out. A product with variants
+    needs a variant id: without one it is left out too, or raises VariantNeeded if `strict` is set.
+
+    Must run in a transaction. Only the products are locked, always in the same order, so that concurrent
+    orders wait for each other instead of blocking forever. Nobody changes a variant without that lock.
+    """
+    product_ids = {product_id for product_id, _ in keys}
+    products = Product.objects.select_for_update().filter(pk__in=product_ids).order_by('pk').in_bulk()
+    variants = {}
+    for variant in ProductVariant.objects.filter(product__in=product_ids):
+        variants.setdefault(variant.product_id, {})[variant.pk] = variant
+
+    articles = {}
+    for product_id, variant_id in keys:
+        product = products.get(product_id)
+        if product is None:
+            continue
+        if variant_id is None:
+            if product_id not in variants:
+                articles[product_id, None] = product
+            elif strict:
+                raise VariantNeeded(product.name)
+        elif variant_id in variants.get(product_id, {}):
+            variant = variants[product_id][variant_id]
+            variant.product = product
+            articles[product_id, variant_id] = variant
+    return articles
+
+
+def save_stock(articles):
+    products = [article for (_, variant_id), article in articles.items() if variant_id is None]
+    variants = [article for (_, variant_id), article in articles.items() if variant_id is not None]
+    Product.objects.bulk_update(products, ['stock'])
+    if variants:
+        ProductVariant.objects.bulk_update(variants, ['stock'])
+        ProductVariant.update_products({variant.product_id for variant in variants})
+
+
+def find_shortage(articles, quantities):
+    """Raise InsufficientStock for the first article that cannot be delivered."""
+    for key, quantity in quantities.items():
+        article = articles.get(key)
+        if article is None or not getattr(article, 'active', True):
+            raise InsufficientStock('a product that is no longer available')
+        if article.stock < quantity:
+            raise InsufficientStock(f'{article.product.name} ({article.name})' if key[1] else article.name)
+
+
 def take_stock(quantities):
     """
-    Take units from the stock and return the locked products by id.
+    Take units from the stock and return the locked articles, see `lock_articles()`.
 
-    `quantities` maps product ids to numbers of units. Must run in a transaction. Rows are locked in the
-    same order everywhere, so that concurrent orders wait for each other instead of blocking forever.
+    `quantities` maps the keys of articles to numbers of units. Must run in a transaction.
     """
-    products = {
-        product.pk: product for product in Product.objects.select_for_update().filter(pk__in=quantities).order_by('pk')
-    }
-    for product_id, quantity in quantities.items():
-        product = products.get(product_id)
-        if product is None or product.stock < quantity:
-            raise InsufficientStock(product.name if product else 'a product that is no longer available')
-        product.stock -= quantity
-    Product.objects.bulk_update(products.values(), ['stock'])
+    articles = lock_articles(quantities)
+    find_shortage(articles, quantities)
+    for key, article in articles.items():
+        article.stock -= quantities[key]
+    save_stock(articles)
 
     limit = settings.LOW_STOCK_THRESHOLD
-    low = [str(pk) for pk, product in products.items() if product.stock <= limit < product.stock + quantities[pk]]
+    low = [key for key, article in articles.items() if article.stock <= limit < article.stock + quantities[key]]
     if low:
-        transaction.on_commit(lambda: send_low_stock_email.delay(low), robust=True)
-    return products
+        products = [str(product_id) for product_id, variant_id in low if variant_id is None]
+        variants = [str(variant_id) for _, variant_id in low if variant_id is not None]
+        transaction.on_commit(lambda: send_low_stock_email.delay(products, variants), robust=True)
+    return articles
 
 
 def order_quantities(order):
-    """The number of ordered units by product id."""
+    """The number of ordered units by article, see `lock_articles()`."""
     quantities = {}
     for item in order.items.all():
-        if item.product_id is None:
-            raise InsufficientStock(item.product_name)
-        quantities[item.product_id] = quantities.get(item.product_id, 0) + item.quantity
+        if item.product_id is None or (item.variant_options and item.variant_id is None):
+            raise InsufficientStock(item.title)
+        key = item.product_id, item.variant_id
+        quantities[key] = quantities.get(key, 0) + item.quantity
     return quantities
+
+
+def check_stock(order):
+    """Raise InsufficientStock if the order could not be delivered now. Reserves nothing."""
+    with transaction.atomic():
+        articles = lock_articles(quantities := order_quantities(order))
+        find_shortage(articles, quantities)
 
 
 def reserve_stock(order):
@@ -74,11 +140,15 @@ def release_stock(order):
         return
     quantities = {}
     for item in order.items.exclude(product=None):
-        quantities[item.product_id] = quantities.get(item.product_id, 0) + item.quantity
-    products = list(Product.objects.select_for_update().filter(pk__in=quantities).order_by('pk'))
-    for product in products:
-        product.stock += quantities[product.pk]
-    Product.objects.bulk_update(products, ['stock'])
+        key = item.product_id, item.variant_id
+        quantities[key] = quantities.get(key, 0) + item.quantity
+    # Units of a deleted variant, or from before the product got variants, belong to no article any more.
+    articles = lock_articles(quantities, strict=False)
+    for key, article in articles.items():
+        article.stock += quantities[key]
+    save_stock(articles)
+    if len(articles) < len(quantities):
+        logger.warning('Some items of order %s could not be put back into the stock.', order.pk)
     order.stock_reserved = False
 
 
@@ -199,10 +269,10 @@ def check_unpaid_orders(user):
         raise ValidationError('You have too many unpaid orders. Please pay or cancel them first.')
 
 
-def use_coupon(coupon, subtotal):
+def use_coupon(coupon, subtotal, user):
     """Count one use of the coupon. The row is locked, so the usage limit also holds for concurrent orders."""
     coupon = Coupon.objects.select_for_update().get(pk=coupon.pk)
-    error = coupon.get_error(subtotal)
+    error = coupon.get_error(subtotal, user)
     if error:
         raise ValidationError({'coupon_code': error})
     coupon.increment_usage_count()
@@ -212,22 +282,26 @@ def use_coupon(coupon, subtotal):
 @transaction.atomic
 def create_order(user, cart, address, coupon=None, idempotency_key=None):
     """Create an order from the cart, take the items from the stock and empty the cart."""
-    quantities = {item['product'].pk: item['quantity'] for item in cart}
+    quantities = {(item['product'].pk, item['variant'] and item['variant'].pk): item['quantity'] for item in cart}
     if not quantities:
         raise ValidationError('Your cart is empty.')
     check_unpaid_orders(user)
 
     try:
-        products = take_stock(quantities)
+        articles = take_stock(quantities)
     except InsufficientStock as error:
         raise ValidationError(error.message) from error
 
-    items = [OrderItem(product=products[product_id], quantity=quantity) for product_id, quantity in quantities.items()]
-    for item in items:
+    items = []
+    for key, quantity in quantities.items():
+        article = articles[key]
+        chosen = {'product': article.product, 'variant': article} if key[1] else {'product': article}
+        item = OrderItem(**chosen, quantity=quantity)
         item.remember_product()
+        items.append(item)
     subtotal = sum(item.price for item in items)
     if coupon:
-        coupon = use_coupon(coupon, subtotal)
+        coupon = use_coupon(coupon, subtotal, user)
 
     order = Order.objects.create(
         user=user,
