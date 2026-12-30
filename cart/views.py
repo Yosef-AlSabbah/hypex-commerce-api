@@ -2,6 +2,7 @@ from logging import getLogger
 from uuid import UUID
 
 from django.shortcuts import get_object_or_404
+from drf_spectacular.helpers import forced_singular_serializer
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -12,12 +13,15 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ecommerce_api.core.schema import message_response
 from shop.models import Product
 
 from .cart import Cart
 from .serializers import AddToCartSerializer, CartSerializer
 
 logger = getLogger(__name__)
+
+CartMessage = message_response('CartMessage')
 
 
 @extend_schema_view(
@@ -26,7 +30,9 @@ logger = getLogger(__name__)
         description="Retrieve the cart details, including all items and the total price.",
         tags=["Cart"],
         responses={
-            200: OpenApiResponse(response=CartSerializer, description="Cart details retrieved successfully."),
+            200: OpenApiResponse(
+                response=forced_singular_serializer(CartSerializer), description="Cart details retrieved successfully."
+            ),
         },
     ),
     add_to_cart=extend_schema(
@@ -35,7 +41,7 @@ logger = getLogger(__name__)
         tags=["Cart"],
         request=AddToCartSerializer,
         responses={
-            200: OpenApiResponse(description="Product added/updated in cart."),
+            200: OpenApiResponse(CartMessage, description="Product added/updated in cart."),
             400: OpenApiResponse(description="Invalid quantity provided."),
             404: OpenApiResponse(description="Product not found."),
         },
@@ -46,7 +52,7 @@ logger = getLogger(__name__)
         tags=["Cart"],
         parameters=[OpenApiParameter('variant_id', UUID, description='Remove only this variant.')],
         responses={
-            200: OpenApiResponse(description="Product removed from cart."),
+            200: OpenApiResponse(CartMessage, description="Product removed from cart."),
             404: OpenApiResponse(description="Product not found."),
         },
     ),

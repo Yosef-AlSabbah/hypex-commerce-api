@@ -41,7 +41,7 @@ from .serializers import (
         description="Retrieve a specific review by ID.",
         tags=["Reviews"],
         responses={
-            200: OpenApiResponse(description="Review retrieved successfully."),
+            200: OpenApiResponse(ReviewSerializer, description="Review retrieved successfully."),
             401: OpenApiResponse(description="Authentication required."),
             403: OpenApiResponse(description="Permission denied."),
             404: OpenApiResponse(description="Review not found."),
@@ -51,15 +51,16 @@ from .serializers import (
         operation_id="review_list",
         description="List all reviews for a product.",
         tags=["Reviews"],
-        responses={200: OpenApiResponse(description="Reviews retrieved successfully.")},
+        responses={200: OpenApiResponse(ReviewSerializer, description="Reviews retrieved successfully.")},
     ),
     create=extend_schema(
         operation_id="review_create",
         description="Create a new review for a product. Requires authentication.",
         tags=["Reviews"],
         responses={
-            201: OpenApiResponse(description="Review created successfully."),
+            201: OpenApiResponse(ReviewSerializer, description="Review created successfully."),
             400: OpenApiResponse(description="Invalid input data."),
+            403: OpenApiResponse(description="Only customers who bought the product can review it."),
             401: OpenApiResponse(description="Authentication required."),
         },
     ),
@@ -68,7 +69,7 @@ from .serializers import (
         description="Update an existing review. Only the review owner can update.",
         tags=["Reviews"],
         responses={
-            200: OpenApiResponse(description="Review updated successfully."),
+            200: OpenApiResponse(ReviewSerializer, description="Review updated successfully."),
             400: OpenApiResponse(description="Invalid input data."),
             401: OpenApiResponse(description="Authentication required."),
             403: OpenApiResponse(description="Permission denied."),
@@ -80,7 +81,7 @@ from .serializers import (
         description="Partially update an existing review. Only the review owner can update.",
         tags=["Reviews"],
         responses={
-            200: OpenApiResponse(description="Review updated successfully."),
+            200: OpenApiResponse(ReviewSerializer, description="Review updated successfully."),
             400: OpenApiResponse(description="Invalid input data."),
             401: OpenApiResponse(description="Authentication required."),
             403: OpenApiResponse(description="Permission denied."),
@@ -130,88 +131,73 @@ class ReviewViewSet(viewsets.ModelViewSet):
 
 @extend_schema_view(
     list=extend_schema(
-        operation_id=r"product\_list",
-        description=r"List all products with filtering, ordering, and search. Sold-out products are left out.",
-        tags=[r"Products"],
+        operation_id="product_list",
+        description="List all products with filtering, ordering, and search. Sold-out products are left out.",
+        tags=["Products"],
         parameters=[
-            OpenApiParameter(name=r"tag", description=r"Filter products by tag slug", required=False, type=str),
-            OpenApiParameter(
-                name=r"category", description=r"Filter products by category slug", required=False, type=str
-            ),
-        ],
-        examples=[
-            OpenApiExample(
-                r"Example response",
-                value={
-                    "count": 100,
-                    "next": r"http://api.example.com/products/?page=2",
-                    "previous": None,
-                    "results": [
-                        {"id": 1, "name": "Sample Product", "price": "19.99", "stock": 50, "slug": "sample-product"}
-                    ],
-                },
-            )
+            OpenApiParameter(name="tag", description="Filter products by tag slug", required=False, type=str),
+            OpenApiParameter(name="category", description="Filter products by category slug", required=False, type=str),
         ],
     ),
     retrieve=extend_schema(
-        operation_id=r"product\_retrieve",
-        description=r"Retrieve a single product by slug.",
-        tags=[r"Products"],
+        operation_id="product_retrieve",
+        description="Retrieve a single product by slug.",
+        tags=["Products"],
         responses={
-            200: OpenApiResponse(description=r"Product details retrieved successfully."),
-            404: OpenApiResponse(description=r"Product not found."),
+            200: OpenApiResponse(ProductDetailSerializer, description="Product details retrieved successfully."),
+            404: OpenApiResponse(description="Product not found."),
         },
     ),
     create=extend_schema(
-        operation_id=r"product\_create",
-        description=r"Create a new product. Requires authentication and ownership/staff status.",
-        tags=[r"Products"],
+        operation_id="product_create",
+        description="Create a new product. Requires authentication and ownership/staff status.",
+        tags=["Products"],
         responses={
-            201: OpenApiResponse(description=r"Product created successfully."),
-            400: OpenApiResponse(description=r"Invalid input data."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Permission denied - must be owner or staff."),
+            201: OpenApiResponse(ProductSerializer, description="Product created successfully."),
+            400: OpenApiResponse(description="Invalid input data."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Permission denied - must be owner or staff."),
         },
     ),
     update=extend_schema(
-        operation_id=r"product\_update",
-        description=r"Update an existing product. Requires ownership or staff status.",
-        tags=[r"Products"],
+        operation_id="product_update",
+        description="Update an existing product. Requires ownership or staff status.",
+        tags=["Products"],
         responses={
-            200: OpenApiResponse(description=r"Product updated successfully."),
-            400: OpenApiResponse(description=r"Invalid input data."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Permission denied - must be owner or staff."),
-            404: OpenApiResponse(description=r"Product not found."),
+            200: OpenApiResponse(ProductSerializer, description="Product updated successfully."),
+            400: OpenApiResponse(description="Invalid input data."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Permission denied - must be owner or staff."),
+            404: OpenApiResponse(description="Product not found."),
         },
     ),
     partial_update=extend_schema(
-        operation_id=r"product\_partial\_update",
-        description=r"Partially update an existing product. Requires ownership or staff status.",
-        tags=[r"Products"],
+        operation_id="product_partial_update",
+        description="Partially update an existing product. Requires ownership or staff status.",
+        tags=["Products"],
         responses={
-            200: OpenApiResponse(description=r"Product updated successfully."),
-            400: OpenApiResponse(description=r"Invalid input data."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Permission denied - must be owner or staff."),
-            404: OpenApiResponse(description=r"Product not found."),
+            200: OpenApiResponse(ProductSerializer, description="Product updated successfully."),
+            400: OpenApiResponse(description="Invalid input data."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Permission denied - must be owner or staff."),
+            404: OpenApiResponse(description="Product not found."),
         },
     ),
     destroy=extend_schema(
-        operation_id=r"product\_destroy",
-        description=r"Delete a product. Requires ownership or staff status.",
-        tags=[r"Products"],
+        operation_id="product_destroy",
+        description="Delete a product. Requires ownership or staff status.",
+        tags=["Products"],
         responses={
-            204: OpenApiResponse(description=r"Product deleted successfully."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Permission denied - must be owner or staff."),
-            404: OpenApiResponse(description=r"Product not found."),
+            204: OpenApiResponse(description="Product deleted successfully."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Permission denied - must be owner or staff."),
+            404: OpenApiResponse(description="Product not found."),
         },
     ),
     list_user_products=extend_schema(
-        operation_id=r"product\_list\_user",
-        description=r"List products belonging to the authenticated user or a specified user by username.",
-        tags=[r"Products"],
+        operation_id="product_list_user",
+        description="List products belonging to the authenticated user or a specified user by username.",
+        tags=["Products"],
         parameters=[
             OpenApiParameter(
                 name="username",
@@ -221,8 +207,8 @@ class ReviewViewSet(viewsets.ModelViewSet):
             ),
         ],
         responses={
-            200: OpenApiResponse(description=r"User products retrieved successfully."),
-            401: OpenApiResponse(description=r"Authentication required."),
+            200: OpenApiResponse(ProductSerializer(many=True), description="User products retrieved successfully."),
+            401: OpenApiResponse(description="Authentication required."),
         },
     ),
 )
@@ -244,11 +230,11 @@ class ProductViewSet(PaginationMixin, viewsets.ModelViewSet):
         ProductSearchFilterBackend,
         OrderingFilter,
     ]
-    ordering_fields = [r'name', r'price', r'stock', r'created']
-    lookup_field = r'slug'
+    ordering_fields = ['name', 'price', 'stock', 'created']
+    lookup_field = 'slug'
 
     def get_permissions(self):
-        if self.action in [r'list_user_products']:
+        if self.action in ['list_user_products']:
             self.permission_classes = [permissions.AllowAny]
         return super().get_permissions()
 
@@ -272,7 +258,7 @@ class ProductViewSet(PaginationMixin, viewsets.ModelViewSet):
         products = Recommender().suggest_for_user(request.user, cart_product_ids=Cart(request).product_ids)
         return Response(self.get_serializer(products, many=True).data)
 
-    @action(detail=False, methods=[r'get'], url_path=r'user-products', url_name=r'user-products')
+    @action(detail=False, methods=['get'], url_path='user-products', url_name='user-products')
     def list_user_products(self, request):
         """Products of one seller, including those that are sold out."""
         username = request.query_params.get('username')
@@ -394,66 +380,66 @@ class ProductVariantViewSet(viewsets.ModelViewSet):
 
 @extend_schema_view(
     list=extend_schema(
-        operation_id=r"category\_list",
-        description=r"List all product categories. Publicly accessible.",
-        tags=[r"Categories"],
+        operation_id="category_list",
+        description="List all product categories. Publicly accessible.",
+        tags=["Categories"],
         responses={
-            200: OpenApiResponse(description=r"Categories retrieved successfully."),
+            200: OpenApiResponse(CategorySerializer, description="Categories retrieved successfully."),
         },
     ),
     retrieve=extend_schema(
-        operation_id=r"category\_retrieve",
-        description=r"Retrieve a single category by slug.",
-        tags=[r"Categories"],
+        operation_id="category_retrieve",
+        description="Retrieve a single category by slug.",
+        tags=["Categories"],
         responses={
-            200: OpenApiResponse(description=r"Category details retrieved successfully."),
-            404: OpenApiResponse(description=r"Category not found."),
+            200: OpenApiResponse(CategorySerializer, description="Category details retrieved successfully."),
+            404: OpenApiResponse(description="Category not found."),
         },
     ),
     create=extend_schema(
-        operation_id=r"category\_create",
-        description=r"Create a new category. Requires admin privileges.",
-        tags=[r"Categories"],
+        operation_id="category_create",
+        description="Create a new category. Requires admin privileges.",
+        tags=["Categories"],
         responses={
-            201: OpenApiResponse(description=r"Category created successfully."),
-            400: OpenApiResponse(description=r"Invalid input data."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Admin privileges required."),
+            201: OpenApiResponse(CategorySerializer, description="Category created successfully."),
+            400: OpenApiResponse(description="Invalid input data."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Admin privileges required."),
         },
     ),
     update=extend_schema(
-        operation_id=r"category\_update",
-        description=r"Update an existing category. Requires admin privileges.",
-        tags=[r"Categories"],
+        operation_id="category_update",
+        description="Update an existing category. Requires admin privileges.",
+        tags=["Categories"],
         responses={
-            200: OpenApiResponse(description=r"Category updated successfully."),
-            400: OpenApiResponse(description=r"Invalid input data."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Admin privileges required."),
-            404: OpenApiResponse(description=r"Category not found."),
+            200: OpenApiResponse(CategorySerializer, description="Category updated successfully."),
+            400: OpenApiResponse(description="Invalid input data."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Admin privileges required."),
+            404: OpenApiResponse(description="Category not found."),
         },
     ),
     partial_update=extend_schema(
-        operation_id=r"category\_partial\_update",
-        description=r"Partially update an existing category. Requires admin privileges.",
-        tags=[r"Categories"],
+        operation_id="category_partial_update",
+        description="Partially update an existing category. Requires admin privileges.",
+        tags=["Categories"],
         responses={
-            200: OpenApiResponse(description=r"Category updated successfully."),
-            400: OpenApiResponse(description=r"Invalid input data."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Admin privileges required."),
-            404: OpenApiResponse(description=r"Category not found."),
+            200: OpenApiResponse(CategorySerializer, description="Category updated successfully."),
+            400: OpenApiResponse(description="Invalid input data."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Admin privileges required."),
+            404: OpenApiResponse(description="Category not found."),
         },
     ),
     destroy=extend_schema(
-        operation_id=r"category\_destroy",
-        description=r"Delete a category. Requires admin privileges.",
-        tags=[r"Categories"],
+        operation_id="category_destroy",
+        description="Delete a category. Requires admin privileges.",
+        tags=["Categories"],
         responses={
-            204: OpenApiResponse(description=r"Category deleted successfully."),
-            401: OpenApiResponse(description=r"Authentication required."),
-            403: OpenApiResponse(description=r"Admin privileges required."),
-            404: OpenApiResponse(description=r"Category not found."),
+            204: OpenApiResponse(description="Category deleted successfully."),
+            401: OpenApiResponse(description="Authentication required."),
+            403: OpenApiResponse(description="Admin privileges required."),
+            404: OpenApiResponse(description="Category not found."),
         },
     ),
 )
@@ -467,7 +453,7 @@ class CategoryViewSet(PaginationMixin, viewsets.ModelViewSet):
     queryset = Category.objects.prefetch_related('attributes').all()
     permission_classes = [permissions.AllowAny]
     serializer_class = CategorySerializer
-    lookup_field = r'slug'
+    lookup_field = 'slug'
 
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
@@ -479,7 +465,14 @@ class CategoryViewSet(PaginationMixin, viewsets.ModelViewSet):
 
 @extend_schema_view(
     list=extend_schema(description='The saved products of the current user, the newest first.', tags=['Wishlist']),
-    create=extend_schema(description='Save a product. Saving it again changes nothing.', tags=['Wishlist']),
+    create=extend_schema(
+        description='Save a product. Saving it again changes nothing.',
+        tags=['Wishlist'],
+        responses={
+            201: WishlistItemSerializer,
+            200: OpenApiResponse(WishlistItemSerializer, description='The product was already saved.'),
+        },
+    ),
     destroy=extend_schema(description='Remove a product from the wishlist.', tags=['Wishlist']),
 )
 class WishlistViewSet(

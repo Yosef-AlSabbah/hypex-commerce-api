@@ -5,8 +5,14 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
-from rest_framework import status
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+    inline_serializer,
+)
+from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
@@ -24,7 +30,10 @@ from .services import PaymentError, confirm_payment, start_payment
         tags=["Payments"],
         request=None,
         responses={
-            201: OpenApiResponse(description="Payment URL created successfully."),
+            201: OpenApiResponse(
+                inline_serializer('PaymentStarted', {'payment_url': serializers.URLField()}),
+                description="Payment URL created successfully.",
+            ),
             400: OpenApiResponse(description="Already paid, canceled or out of stock, or the gateway refused."),
         },
     )
@@ -45,8 +54,10 @@ class PaymentProcessAPIView(APIView):
 @extend_schema_view(
     get=extend_schema(
         operation_id="payment_verify",
-        description="Verify a payment.",
+        description="Ask the gateway for the result of a payment and complete the order. The gateway sends the "
+        "customer here after the payment.",
         tags=["Payments"],
+        parameters=[OpenApiParameter('trackId', str, required=True, description='Identifier of the payment.')],
         responses={
             200: OpenApiResponse(description="Payment verified successfully."),
             400: OpenApiResponse(description="The payment was not made, or it needs a review."),

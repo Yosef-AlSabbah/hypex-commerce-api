@@ -70,6 +70,8 @@ works the same way in your fork.
 ## Testing
 
 - New behaviour needs a test, and a bug fix needs a test that fails without the fix.
+- The tests compare every response with the OpenAPI description. If one fails with "differs from its description"
+  or "is not described", update `@extend_schema` of the view.
 - The tests run on SQLite by default. Code that uses PostgreSQL features or row locks also has to be
   tested on PostgreSQL. CI does this for you; locally, point the tests at a server whose user may
   create databases. With the development stack running, that is:

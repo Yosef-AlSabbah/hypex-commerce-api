@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
 from shop.serializers import ProductSerializer, ProductVariantSerializer
@@ -20,7 +20,13 @@ class CartSerializer(serializers.Serializer):
     coupon = serializers.SerializerMethodField()
     total_price = serializers.SerializerMethodField()
 
-    @extend_schema_field(serializers.DictField(child=serializers.CharField(), allow_null=True))
+    @extend_schema_field(
+        inline_serializer(
+            'CartCoupon',
+            {'code': serializers.CharField(), 'discount': serializers.IntegerField(help_text='Percentage')},
+            allow_null=True,
+        )
+    )
     def get_coupon(self, obj):
         """
         Get the coupon code and discount applied to the cart.
@@ -28,7 +34,11 @@ class CartSerializer(serializers.Serializer):
         coupon = obj.get('coupon')
         return {"code": coupon.code, "discount": coupon.discount} if coupon else None
 
-    @extend_schema_field(serializers.DictField(child=serializers.DecimalField(max_digits=10, decimal_places=2)))
+    @extend_schema_field(
+        inline_serializer(
+            'CartTotal', {'without_discount': serializers.FloatField(), 'with_discount': serializers.FloatField()}
+        )
+    )
     def get_total_price(self, obj):
         """
         Calculate the final total price with and without the discount.

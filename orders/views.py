@@ -1,5 +1,5 @@
 from django.db import IntegrityError
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -37,6 +37,15 @@ MAX_KEY_LENGTH = 100
         operation_id="order_create",
         description="Create an order from the user's cart.",
         tags=["Orders"],
+        parameters=[
+            OpenApiParameter(
+                'Idempotency-Key',
+                str,
+                OpenApiParameter.HEADER,
+                description='A new random value for every checkout. Repeating a request with the same key returns the '
+                'same order.',
+            )
+        ],
         responses={
             201: OpenApiResponse(response=OrderSerializer, description="Order created successfully."),
             400: OpenApiResponse(description="Bad request (e.g., empty cart, invalid address or coupon)."),
@@ -44,15 +53,25 @@ MAX_KEY_LENGTH = 100
     ),
     # Staff-only actions
     update=extend_schema(
-        operation_id="order_update", description="Update an order. Admin access required.", tags=["Orders"]
+        operation_id="order_update",
+        description="Update an order. Admin access required.",
+        tags=["Orders"],
+        responses=OrderSerializer,
     ),
     partial_update=extend_schema(
         operation_id="order_partial_update",
         description="Partially update an order. Admin access required.",
         tags=["Orders"],
+        responses=OrderSerializer,
     ),
     destroy=extend_schema(
-        operation_id="order_destroy", description="Delete an order. Admin access required.", tags=["Orders"]
+        operation_id="order_destroy",
+        description="Delete an order. Admin access required.",
+        tags=["Orders"],
+        responses={
+            204: OpenApiResponse(description="The order was deleted."),
+            400: OpenApiResponse(description="Somebody paid for the order. Cancel it instead."),
+        },
     ),
 )
 class OrderViewSet(viewsets.ModelViewSet):

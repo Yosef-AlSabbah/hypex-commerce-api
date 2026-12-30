@@ -17,6 +17,11 @@ class VerifyOTPSerializer(RequestOTPSerializer):
     code = serializers.CharField()
 
 
+class TokenPairSerializer(serializers.Serializer):
+    access = serializers.CharField(help_text='Send it as `Authorization: Bearer <access>`.')
+    refresh = serializers.CharField(help_text='Exchange it for a new pair before the access token expires.')
+
+
 class RequestOTP(APIView):
     """Send a one-time code to a phone number."""
 
@@ -32,6 +37,7 @@ class RequestOTP(APIView):
             200: OpenApiResponse(description='The code was sent.'),
             400: OpenApiResponse(description='The phone number is missing or invalid.'),
             429: OpenApiResponse(description='Too many codes were requested.'),
+            500: OpenApiResponse(description='The code could not be sent.'),
         },
     )
     def post(self, request):
@@ -64,7 +70,7 @@ class VerifyOTP(APIView):
         tags=['User Authentication'],
         request=VerifyOTPSerializer,
         responses={
-            200: OpenApiResponse(description='Access and refresh token.'),
+            200: OpenApiResponse(TokenPairSerializer, description='Access and refresh token.'),
             400: OpenApiResponse(description='The code is wrong or expired.'),
         },
     )
