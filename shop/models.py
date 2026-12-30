@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Avg, Count, Min, OuterRef, Subquery, Sum
+from django.db.models import Avg, Count, Max, Min, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
@@ -68,6 +68,16 @@ class SluggedModel(models.Model):
 
 class Category(SluggedModel):
     attributes = models.ManyToManyField('Attribute', blank=True, related_name='categories')
+    parent = models.ForeignKey(
+        'self',
+        related_name='children',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        help_text='The category above this one. Its products include those of this category.',
+    )
+
+    MAX_DEPTH = 5
 
     class Meta:
         verbose_name = "Category"
@@ -85,6 +95,21 @@ class Category(SluggedModel):
         self.slug = slugify(self.name)
         super().save(*args, **kwargs)
 
+    def clean(self):
+        """Refuse a parent that would make a circle or too many levels."""
+        children = get_children()
+        if self.parent_id and self.pk and self.parent_id in get_descendants([self.pk], children):
+            raise ValidationError({'parent': 'A category cannot be below itself.'})
+        parents = {child: parent for parent, group in children.items() for child in group}
+        above, current = 0, self.parent_id
+        while current:
+            above, current = above + 1, parents.get(current)
+        below, level = 0, [self.pk]
+        while self.pk and (level := [child for parent in level for child in children.get(parent, ())]):
+            below += 1
+        if self.parent_id and above + 1 + below > self.MAX_DEPTH:
+            raise ValidationError({'parent': f'Categories can have {self.MAX_DEPTH} levels.'})
+
     def get_absolute_url(self):
         return reverse('api-v1:category-detail', kwargs={'slug': self.slug})
 
@@ -92,13 +117,42 @@ class Category(SluggedModel):
         return f"Category: {self.name}"
 
 
+def get_children():
+    """The ids of the categories directly below each category. There are few, so one query reads them all."""
+    children = {}
+    for pk, parent in Category.objects.exclude(parent=None).order_by().values_list('pk', 'parent'):
+        children.setdefault(parent, []).append(pk)
+    return children
+
+
+def get_descendants(category_ids, children=None):
+    """These categories and all categories below them, as a set of ids."""
+    children = get_children() if children is None else children
+    found, waiting = set(), list(category_ids)
+    while waiting:
+        pk = waiting.pop()
+        if pk not in found:
+            found.add(pk)
+            waiting.extend(children.get(pk, ()))
+    return found
+
+
+COMPARE_AT_PRICE = {
+    'max_digits': 10,
+    'decimal_places': 2,
+    'null': True,
+    'blank': True,
+    'help_text': 'The higher price from before a sale, to show next to the price. Empty without a sale.',
+}
+
+
 class ProductQuerySet(models.QuerySet):
     def with_details(self):
         """Load everything that ProductSerializer shows, with the same number of queries for any list."""
         reviews = Review.objects.filter(product=OuterRef('pk')).order_by().values('product')
         return (
-            self.select_related('category')
-            .prefetch_related('category__attributes', 'tags', 'attributes__attribute', 'variants')
+            self.select_related('category__parent')
+            .prefetch_related('category__attributes', 'tags', 'attributes__attribute', 'variants', 'images')
             .annotate(
                 rating_average=Subquery(reviews.annotate(value=Avg('rating')).values('value')),
                 rating_count=Coalesce(Subquery(reviews.annotate(value=Count('pk')).values('value')), 0),
@@ -132,6 +186,7 @@ class Product(SluggedModel):
     product_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     description = models.TextField()
     price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal(0))])
+    compare_at_price = models.DecimalField(**COMPARE_AT_PRICE)
     stock = models.IntegerField(validators=[MinValueValidator(0)])
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
@@ -219,6 +274,7 @@ class ProductVariant(models.Model):
     options = models.JSONField(help_text='What makes this variant different, like {"Color": "Red", "Size": "M"}.')
     sku = models.CharField('SKU', max_length=64, blank=True, help_text="The seller's own article number.")
     price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal(0))])
+    compare_at_price = models.DecimalField(**COMPARE_AT_PRICE)
     stock = models.PositiveIntegerField(default=0)
     active = models.BooleanField(default=True, help_text='Only active variants are shown and can be ordered.')
     created = models.DateTimeField(auto_now_add=True)
@@ -250,12 +306,45 @@ class ProductVariant(models.Model):
         }
         for product_id in sorted(product_ids):
             row = totals.get(product_id)
-            # Without an active variant there is nothing to sell. The last price stays as it was.
-            values = {'price': row['lowest'], 'stock': row['units']} if row else {'stock': 0}
+            values = {'stock': 0}  # Without an active variant there is nothing to sell. The price stays.
+            if row:
+                cheapest = cls.objects.filter(product=product_id, active=True, price=row['lowest'])
+                before = cheapest.aggregate(before=Max('compare_at_price'))['before']
+                values = {'price': row['lowest'], 'compare_at_price': before, 'stock': row['units']}
             Product.objects.filter(pk=product_id).update(**values)
 
     def __str__(self):
         return f'{self.product.name} ({self.name})'
+
+
+class ProductImage(models.Model):
+    """A picture in the gallery of a product. The thumbnail for lists is a field of the product."""
+
+    MAX_PER_PRODUCT = 10
+    MAX_BYTES = 5 * 1024 * 1024
+
+    product = models.ForeignKey(Product, related_name='images', on_delete=models.CASCADE)
+    variant = models.ForeignKey(
+        ProductVariant,
+        related_name='images',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        help_text='The variant that the picture shows. Empty if it is about the whole product.',
+    )
+    image = models.ImageField(upload_to=product_upload_to_unique)
+    alt_text = models.CharField(
+        max_length=200, blank=True, help_text='What the picture shows, for people who cannot see it.'
+    )
+    position = models.PositiveSmallIntegerField(default=0, help_text='Pictures with a lower number come first.')
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Product image'
+        ordering = ['position', 'pk']
+
+    def __str__(self):
+        return f'Image {self.pk} of {self.product.name}'
 
 
 class Review(models.Model):

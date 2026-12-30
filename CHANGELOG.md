@@ -17,6 +17,11 @@ All notable changes to this project are documented in this file. The format is b
 - `variant_id` when something is added to the cart or removed from it, and the chosen variant in carts and orders.
 - The API documentation shows what the API really sends: the format around every response, all errors, pages, and
   how to sign in. The tests compare every response with it.
+- Categories below categories: `parent` in a category, all of them at once in `/api/v1/category-tree/`, and the
+  `category` filter includes the products of the categories below.
+- A gallery for every product: `/api/v1/products/<slug>/images/`.
+- `compare_at_price` for the price from before a sale, and the filter `on_sale`.
+- `max_usage_per_customer` limits how often one customer can use a coupon.
 
 ### Fixed
 

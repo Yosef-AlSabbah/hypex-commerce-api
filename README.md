@@ -24,7 +24,8 @@ command, and needs no paid service to try out.
 
 **Catalogue**
 
-- Products with categories, tags, pictures and free-form attributes (text, numbers, lists)
+- Products with nested categories, tags, a picture gallery and free-form attributes (text, numbers, lists)
+- Prices from before a sale, and a filter for products on sale
 - Every user can sell; owners and staff manage a product
 - Variants such as sizes and colours, each with its own price, stock and article number
 - Filtering, ordering and full-text search. On PostgreSQL the search knows word forms, ranks the results
@@ -37,7 +38,7 @@ command, and needs no paid service to try out.
 **Buying**
 
 - Cart for guests and signed-in users
-- Percentage coupons with a validity period, usage limit and minimum purchase
+- Percentage coupons with a validity period, usage limits in total and per customer, and a minimum purchase
 - Orders with stock checks, discount, tax and shipping cost, safe to repeat after a lost connection
 - Status history, cancellation and refund records. Unpaid orders can expire, and sellers hear about low stock
 - Payments with [Zibal](https://zibal.ir) and shipments with [Postex](https://postex.ir). You can add
@@ -96,10 +97,11 @@ every endpoint and field. The main ones are:
 | One-time codes | `/auth/request-otp/`, `/auth/verify-otp/`, `/auth/confirm-phone/` |
 | Products | `/api/v1/products/`, `/api/v1/products/<slug>/`, `/api/v1/products/user-products/` |
 | Variants | `/api/v1/products/<slug>/variants/`, `/api/v1/products/<slug>/variants/<variant_id>/` |
+| Pictures | `/api/v1/products/<slug>/images/`, `/api/v1/products/<slug>/images/<image_id>/` |
 | Reviews | `/api/v1/products/<slug>/reviews/` |
 | Recommendations | `/api/v1/products/recommendations/` |
 | Wishlist | `/api/v1/wishlist/`, `/api/v1/wishlist/<product_id>/` |
-| Categories | `/api/v1/categories/` |
+| Categories | `/api/v1/categories/`, `/api/v1/category-tree/` |
 | Cart | `/api/v1/cart/`, `/api/v1/cart/add/<id>/`, `/api/v1/cart/remove/<id>/`, `/api/v1/cart/clear/` |
 | Coupons | `/api/v1/coupon/`, `/api/v1/coupon/apply-coupon/` |
 | Addresses | `/api/v1/addresses/` |

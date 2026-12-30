@@ -15,6 +15,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from cart.cart import Cart
 from ecommerce_api.core.mixins import PaginationMixin
@@ -22,11 +23,13 @@ from ecommerce_api.core.permissions import IsOwnerOrStaff
 from orders.models import Order
 from shop.filters import InStockFilterBackend, ProductFilter, ProductSearchFilterBackend
 
-from .models import Category, Product, ProductVariant, Review, WishlistItem
+from .models import Category, Product, ProductImage, ProductVariant, Review, WishlistItem
 from .recommender import Recommender
 from .serializers import (
     CategorySerializer,
+    CategoryTreeSerializer,
     ProductDetailSerializer,
+    ProductImageSerializer,
     ProductSerializer,
     ProductVariantSerializer,
     ReviewSerializer,
@@ -136,7 +139,12 @@ class ReviewViewSet(viewsets.ModelViewSet):
         tags=["Products"],
         parameters=[
             OpenApiParameter(name="tag", description="Filter products by tag slug", required=False, type=str),
-            OpenApiParameter(name="category", description="Filter products by category slug", required=False, type=str),
+            OpenApiParameter(
+                name="category",
+                description="Filter products by category slug. Includes the categories below it.",
+                required=False,
+                type=str,
+            ),
         ],
     ),
     retrieve=extend_schema(
@@ -272,6 +280,44 @@ class ProductViewSet(PaginationMixin, viewsets.ModelViewSet):
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
 
+class ProductPartViewSet(viewsets.ModelViewSet):
+    """What belongs to one product: everybody can read it, and its seller and staff can change it."""
+
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    pagination_class = None
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        products = Product.objects.all()
+        if request.method not in permissions.SAFE_METHODS:
+            # Orders lock the product too, so stock, prices and options do not change in the meantime.
+            products = products.select_for_update()
+        self.product = get_object_or_404(products, slug=kwargs['product_slug'])
+        self.is_seller = request.user.is_staff or self.product.user_id == request.user.pk
+        if request.method not in permissions.SAFE_METHODS and not self.is_seller:
+            raise PermissionDenied()
+
+    @transaction.atomic
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        if response.status_code >= 400:
+            transaction.set_rollback(True)
+        return response
+
+    def perform_create(self, serializer):
+        serializer.save(product=self.product)
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'product': getattr(self, 'product', None)}
+
+
+IMAGE_NOT_FOUND = OpenApiResponse(description='There is no such product or picture.')
+IMAGE_ERRORS = {
+    400: OpenApiResponse(description='Not a picture, too big, or too many of them.'),
+    401: OpenApiResponse(description='Authentication required.'),
+    403: OpenApiResponse(description='Only the seller of the product and staff can do this.'),
+    404: IMAGE_NOT_FOUND,
+}
 VARIANT_NOT_FOUND = OpenApiResponse(description='There is no such product or variant.')
 VARIANT_ERRORS = {
     400: OpenApiResponse(description='Invalid or duplicate options, or a duplicate SKU.'),
@@ -332,40 +378,17 @@ VARIANT_ERRORS = {
         },
     ),
 )
-class ProductVariantViewSet(viewsets.ModelViewSet):
+class ProductVariantViewSet(ProductPartViewSet):
     """The versions of a product that are sold separately, for example sizes and colours."""
 
     queryset = ProductVariant.objects.none()
     serializer_class = ProductVariantSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
-    pagination_class = None
     lookup_url_kwarg = 'variant_id'
     lookup_value_converter = 'uuid'
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-        products = Product.objects.all()
-        if request.method not in permissions.SAFE_METHODS:
-            # Orders lock the product too, so stock, prices and options do not change in the meantime.
-            products = products.select_for_update()
-        self.product = get_object_or_404(products, slug=kwargs['product_slug'])
-        self.is_seller = request.user.is_staff or self.product.user_id == request.user.pk
-        if request.method not in permissions.SAFE_METHODS and not self.is_seller:
-            raise PermissionDenied()
-
-    @transaction.atomic
-    def dispatch(self, request, *args, **kwargs):
-        response = super().dispatch(request, *args, **kwargs)
-        if response.status_code >= 400:
-            transaction.set_rollback(True)
-        return response
 
     def get_queryset(self):
         variants = self.product.variants.all()
         return variants if self.is_seller else variants.filter(active=True)
-
-    def perform_create(self, serializer):
-        serializer.save(product=self.product)
 
     def perform_destroy(self, variant):
         if variant.order_items.exists():
@@ -374,8 +397,66 @@ class ProductVariantViewSet(viewsets.ModelViewSet):
         else:
             variant.delete()
 
-    def get_serializer_context(self):
-        return {**super().get_serializer_context(), 'product': getattr(self, 'product', None)}
+
+@extend_schema(tags=['Images'], parameters=[OpenApiParameter('product_slug', str, OpenApiParameter.PATH)])
+@extend_schema_view(
+    list=extend_schema(
+        operation_id='image_list',
+        description='The pictures of a product, in the order in which they are shown.',
+        responses={200: ProductImageSerializer(many=True), 404: IMAGE_NOT_FOUND},
+    ),
+    retrieve=extend_schema(
+        operation_id='image_retrieve',
+        description='One picture of a product.',
+        responses={200: ProductImageSerializer, 404: IMAGE_NOT_FOUND},
+    ),
+    create=extend_schema(
+        operation_id='image_create',
+        summary='Upload a picture',
+        description='Up to 10 pictures for a product, with up to 5 MB each. Send the file as `multipart/form-data`.',
+        request={'multipart/form-data': ProductImageSerializer},
+        responses={201: ProductImageSerializer, **IMAGE_ERRORS},
+    ),
+    update=extend_schema(
+        operation_id='image_update',
+        description='Replace a picture and its description.',
+        request={'multipart/form-data': ProductImageSerializer},
+        responses={200: ProductImageSerializer, **IMAGE_ERRORS},
+    ),
+    partial_update=extend_schema(
+        operation_id='image_partial_update',
+        description='Change the text, position or variant of a picture.',
+        responses={200: ProductImageSerializer, **IMAGE_ERRORS},
+    ),
+    destroy=extend_schema(
+        operation_id='image_destroy',
+        description='Delete a picture together with its file.',
+        responses={
+            204: OpenApiResponse(description='The picture is deleted.'),
+            401: IMAGE_ERRORS[401],
+            403: IMAGE_ERRORS[403],
+            404: IMAGE_NOT_FOUND,
+        },
+    ),
+)
+class ProductImageViewSet(ProductPartViewSet):
+    """The gallery of a product."""
+
+    queryset = ProductImage.objects.none()
+    serializer_class = ProductImageSerializer
+    lookup_url_kwarg = 'image_id'
+    lookup_value_converter = 'int'
+
+    def get_queryset(self):
+        return self.product.images.all()
+
+    def perform_update(self, serializer):
+        image = serializer.instance.image
+        old = image.name
+        serializer.save()
+        if serializer.instance.image.name != old:
+            storage = image.storage
+            transaction.on_commit(lambda: storage.delete(old), robust=True)
 
 
 @extend_schema_view(
@@ -450,7 +531,7 @@ class CategoryViewSet(PaginationMixin, viewsets.ModelViewSet):
     Creation, update, and deletion require admin privileges.
     """
 
-    queryset = Category.objects.prefetch_related('attributes').all()
+    queryset = Category.objects.select_related('parent').prefetch_related('attributes')
     permission_classes = [permissions.AllowAny]
     serializer_class = CategorySerializer
     lookup_field = 'slug'
@@ -461,6 +542,26 @@ class CategoryViewSet(PaginationMixin, viewsets.ModelViewSet):
         else:
             self.permission_classes = [permissions.IsAdminUser]
         return super().get_permissions()
+
+
+class CategoryTreeAPIView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    @extend_schema(
+        operation_id='category_tree',
+        description='All categories at once, each with the ones below it. For menus.',
+        tags=['Categories'],
+        responses=CategoryTreeSerializer(many=True),
+    )
+    def get(self, request):
+        nodes, parents = {}, {}
+        for pk, name, slug, parent in Category.objects.values_list('pk', 'name', 'slug', 'parent'):
+            nodes[pk] = {'name': name, 'slug': slug, 'children': []}
+            parents[pk] = parent
+        for pk, parent in parents.items():
+            if parent:
+                nodes[parent]['children'].append(nodes[pk])
+        return Response([node for pk, node in nodes.items() if not parents[pk]])
 
 
 @extend_schema_view(

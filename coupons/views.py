@@ -134,7 +134,7 @@ class CouponViewSet(viewsets.ModelViewSet):
             except Coupon.DoesNotExist:
                 return Response({"detail": "Invalid or inactive coupon code."}, status=status.HTTP_404_NOT_FOUND)
 
-            error = coupon.get_error(cart.get_total_price())
+            error = coupon.get_error(cart.get_total_price(), request.user)
             if error:
                 return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
 

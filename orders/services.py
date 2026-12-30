@@ -269,10 +269,10 @@ def check_unpaid_orders(user):
         raise ValidationError('You have too many unpaid orders. Please pay or cancel them first.')
 
 
-def use_coupon(coupon, subtotal):
+def use_coupon(coupon, subtotal, user):
     """Count one use of the coupon. The row is locked, so the usage limit also holds for concurrent orders."""
     coupon = Coupon.objects.select_for_update().get(pk=coupon.pk)
-    error = coupon.get_error(subtotal)
+    error = coupon.get_error(subtotal, user)
     if error:
         raise ValidationError({'coupon_code': error})
     coupon.increment_usage_count()
@@ -301,7 +301,7 @@ def create_order(user, cart, address, coupon=None, idempotency_key=None):
         items.append(item)
     subtotal = sum(item.price for item in items)
     if coupon:
-        coupon = use_coupon(coupon, subtotal)
+        coupon = use_coupon(coupon, subtotal, user)
 
     order = Order.objects.create(
         user=user,

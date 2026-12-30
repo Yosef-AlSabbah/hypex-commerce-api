@@ -2,12 +2,14 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 
-from .models import Attribute, Category, Product, ProductAttribute, ProductVariant, Review, clean_options
+from .models import Attribute, Category, Product, ProductAttribute, ProductImage, ProductVariant, Review, clean_options
 
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ('name', 'slug')
+    list_display = ('name', 'parent', 'slug')
+    list_select_related = ('parent',)
+    autocomplete_fields = ('parent',)
     search_fields = ('name',)
     prepopulated_fields = {'slug': ('name',)}
 
@@ -45,7 +47,13 @@ class ProductVariantInline(admin.TabularInline):
     model = ProductVariant
     formset = ProductVariantFormSet
     extra = 0
-    fields = ('options', 'sku', 'price', 'stock', 'active')
+    fields = ('options', 'sku', 'price', 'compare_at_price', 'stock', 'active')
+
+
+class ProductImageInline(admin.TabularInline):
+    model = ProductImage
+    extra = 0
+    fields = ('image', 'alt_text', 'position')
 
 
 @admin.register(ProductVariant)
@@ -76,11 +84,11 @@ class ProductAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('name',)}
     autocomplete_fields = ('category',)
     list_select_related = ('category',)
-    inlines = [ProductVariantInline, ProductAttributeInline]
+    inlines = [ProductVariantInline, ProductImageInline, ProductAttributeInline]
 
     def get_readonly_fields(self, request, obj=None):
         # They follow from the variants.
-        return ('price', 'stock') if obj and obj.has_variants else ()
+        return ('price', 'compare_at_price', 'stock') if obj and obj.has_variants else ()
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)

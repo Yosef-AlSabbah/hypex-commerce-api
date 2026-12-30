@@ -200,7 +200,7 @@ class OrderCreateSerializer(serializers.Serializer):
             data['coupon'] = None
             return data
 
-        error = coupon.get_error(cart.get_total_price())
+        error = coupon.get_error(cart.get_total_price(), self.context['request'].user)
         if error:
             raise ValidationError({'coupon_code': error})
 

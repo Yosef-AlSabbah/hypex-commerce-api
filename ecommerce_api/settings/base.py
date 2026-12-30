@@ -277,6 +277,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "Shipping", "description": "Cities and shipping costs."},
         {"name": "Products", "description": "Products, search and recommendations."},
         {"name": "Variants", "description": "Versions of a product that are sold separately, like sizes and colours."},
+        {"name": "Images", "description": "The gallery of a product."},
         {"name": "Wishlist", "description": "Saved products of the current user."},
         {"name": "Reviews", "description": "Endpoints for managing product reviews."},
         {"name": "Reports", "description": "Numbers for staff."},
