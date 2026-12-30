@@ -86,7 +86,7 @@ class PostexShippingProvider(ShippingProvider):
                     "postal_code": address['postal_code'],
                 },
             },
-            "parcel_items": [{"name": item.product_name, "count": item.quantity} for item in order.items.all()],
+            "parcel_items": [{"name": item.title, "count": item.quantity} for item in order.items.all()],
             "parcel_properties": {"total_weight": get_weight(order), "total_value": int(order.total_payable)},
         }
         return self._request(

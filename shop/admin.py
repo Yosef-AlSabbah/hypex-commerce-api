@@ -1,6 +1,8 @@
+from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 
-from .models import Attribute, Category, Product, ProductAttribute, Review
+from .models import Attribute, Category, Product, ProductAttribute, ProductVariant, Review, clean_options
 
 
 @admin.register(Category)
@@ -22,6 +24,50 @@ class ProductAttributeInline(admin.TabularInline):
     autocomplete_fields = ('attribute',)
 
 
+class ProductVariantFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        """Compare the variants with each other as they will be, not with the ones in the database."""
+        super().clean()
+        checked = []
+        for form in self.forms:
+            variant = form.instance
+            if not form.is_valid() or not form.cleaned_data or form in self.deleted_forms:
+                continue
+            try:
+                variant.options = clean_options(variant.options, checked)
+            except ValidationError as error:
+                form.add_error('options', error.message_dict['options'])
+                continue
+            checked.append(variant)
+
+
+class ProductVariantInline(admin.TabularInline):
+    model = ProductVariant
+    formset = ProductVariantFormSet
+    extra = 0
+    fields = ('options', 'sku', 'price', 'stock', 'active')
+
+
+@admin.register(ProductVariant)
+class ProductVariantAdmin(admin.ModelAdmin):
+    """Lets the order pages search for variants. They are edited together with their product."""
+
+    search_fields = ('product__name', 'sku')
+    list_display = ('product', 'name', 'sku', 'price', 'stock', 'active')
+    list_filter = ('active',)
+    list_select_related = ('product',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        # Only with the product. Deleting single variants there goes through the inline.
+        return False
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = ('name', 'price', 'stock', 'category', 'slug')
@@ -30,7 +76,17 @@ class ProductAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('name',)}
     autocomplete_fields = ('category',)
     list_select_related = ('category',)
-    inlines = [ProductAttributeInline]
+    inlines = [ProductVariantInline, ProductAttributeInline]
+
+    def get_readonly_fields(self, request, obj=None):
+        # They follow from the variants.
+        return ('price', 'stock') if obj and obj.has_variants else ()
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # The product was saved with the numbers from before the variants were changed.
+        if form.instance.variants.exists():
+            ProductVariant.update_products([form.instance.pk])
 
 
 @admin.register(Review)

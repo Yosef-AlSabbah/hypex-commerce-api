@@ -26,6 +26,7 @@ command, and needs no paid service to try out.
 
 - Products with categories, tags, pictures and free-form attributes (text, numbers, lists)
 - Every user can sell; owners and staff manage a product
+- Variants such as sizes and colours, each with its own price, stock and article number
 - Filtering, ordering and full-text search. On PostgreSQL the search knows word forms, ranks the results
   and tolerates typing mistakes
 - Recommendations from what people bought together, and a wishlist
@@ -94,6 +95,7 @@ every endpoint and field. The main ones are:
 | Tokens | `/auth/token/create/`, `/auth/token/refresh/`, `/auth/token/verify/`, `/auth/token/destroy/` |
 | One-time codes | `/auth/request-otp/`, `/auth/verify-otp/`, `/auth/confirm-phone/` |
 | Products | `/api/v1/products/`, `/api/v1/products/<slug>/`, `/api/v1/products/user-products/` |
+| Variants | `/api/v1/products/<slug>/variants/`, `/api/v1/products/<slug>/variants/<variant_id>/` |
 | Reviews | `/api/v1/products/<slug>/reviews/` |
 | Recommendations | `/api/v1/products/recommendations/` |
 | Wishlist | `/api/v1/wishlist/`, `/api/v1/wishlist/<product_id>/` |

@@ -78,11 +78,11 @@ class ProductTest(CatalogueTestCase):
             Review.objects.create(product=product, user=self.buyer, rating=4)
 
         add('One')
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):
             self.client.get(self.list_url)
         for name in ('Two', 'Three', 'Four'):
             add(name)
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):
             self.assertEqual(len(self.names()), 4)
 
     def test_tags_and_attributes_can_be_replaced(self):

@@ -1,7 +1,9 @@
 from logging import getLogger
+from uuid import UUID
 
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import (
+    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     extend_schema_view,
@@ -29,7 +31,7 @@ logger = getLogger(__name__)
     ),
     add_to_cart=extend_schema(
         operation_id="cart_add_product",
-        description="Add a product to the cart or update its quantity.",
+        description="Add a product to the cart or update its quantity. A product with variants needs a `variant_id`.",
         tags=["Cart"],
         request=AddToCartSerializer,
         responses={
@@ -40,8 +42,9 @@ logger = getLogger(__name__)
     ),
     remove_from_cart=extend_schema(
         operation_id="cart_remove_product",
-        description="Remove a product from the cart.",
+        description="Remove a product from the cart, with all its variants or only one of them.",
         tags=["Cart"],
+        parameters=[OpenApiParameter('variant_id', UUID, description='Remove only this variant.')],
         responses={
             200: OpenApiResponse(description="Product removed from cart."),
             404: OpenApiResponse(description="Product not found."),
@@ -80,6 +83,8 @@ class CartViewSet(viewsets.ViewSet):
             'items': [
                 {
                     'product': item['product'],
+                    'variant': item['variant'],
+                    'variant_needed': item['variant'] is None and item['product'].has_variants,
                     'quantity': item['quantity'],
                     'total_price': item['total_price'],
                 }
@@ -106,11 +111,16 @@ class CartViewSet(viewsets.ViewSet):
         """
         cart = Cart(request)
         product = get_object_or_404(Product, product_id=product_id)
-        serializer = AddToCartSerializer(data=request.data)
+        serializer = AddToCartSerializer(data=request.data, context={'product': product})
 
         if serializer.is_valid():
             data = serializer.validated_data
-            cart.add(product=product, quantity=data.get('quantity', 1), override_quantity=data.get('override', False))
+            cart.add(
+                product=product,
+                quantity=data.get('quantity', 1),
+                override_quantity=data.get('override', False),
+                variant=data['variant_id'],
+            )
             return Response({'message': 'Product added/updated in cart'}, status=status.HTTP_200_OK)
         else:
             logger.error(f"Invalid data provided in cart post: {serializer.errors}")
@@ -131,7 +141,7 @@ class CartViewSet(viewsets.ViewSet):
         cart = Cart(request)
         product = get_object_or_404(Product, product_id=product_id)
         try:
-            cart.remove(product)
+            cart.remove(product, variant_id=request.query_params.get('variant_id'))
             return Response({'message': 'Product removed from cart'}, status=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Error removing product from cart: {e}", exc_info=True)
