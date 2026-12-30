@@ -28,8 +28,8 @@ command, and needs no paid service to try out.
 - Prices from before a sale, and a filter for products on sale
 - Every user can sell; owners and staff manage a product
 - Variants such as sizes and colours, each with its own price, stock and article number
-- Filtering, ordering and full-text search. On PostgreSQL the search knows word forms, ranks the results
-  and tolerates typing mistakes
+- Filtering, ordering and full-text search. On PostgreSQL the search knows English and Arabic word forms,
+  ranks the results and tolerates typing mistakes
 - Recommendations from what people bought together, and a wishlist
 - Reviews and ratings, only from people who bought the product
 - Search suggestions while typing, over a WebSocket

@@ -22,6 +22,8 @@ All notable changes to this project are documented in this file. The format is b
 - A gallery for every product: `/api/v1/products/<slug>/images/`.
 - `compare_at_price` for the price from before a sale, and the filter `on_sale`.
 - `max_usage_per_customer` limits how often one customer can use a coupon.
+- On PostgreSQL, the search knows the forms of Arabic words as well: articles, common endings, vowel signs and
+  the different ways to write a letter.
 
 ### Fixed
 
