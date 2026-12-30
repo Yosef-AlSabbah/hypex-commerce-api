@@ -1,7 +1,10 @@
 from logging import getLogger
+from uuid import UUID
 
 from django.shortcuts import get_object_or_404
+from drf_spectacular.helpers import forced_singular_serializer
 from drf_spectacular.utils import (
+    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     extend_schema_view,
@@ -10,12 +13,15 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ecommerce_api.core.schema import message_response
 from shop.models import Product
 
 from .cart import Cart
 from .serializers import AddToCartSerializer, CartSerializer
 
 logger = getLogger(__name__)
+
+CartMessage = message_response('CartMessage')
 
 
 @extend_schema_view(
@@ -24,26 +30,29 @@ logger = getLogger(__name__)
         description="Retrieve the cart details, including all items and the total price.",
         tags=["Cart"],
         responses={
-            200: OpenApiResponse(response=CartSerializer, description="Cart details retrieved successfully."),
+            200: OpenApiResponse(
+                response=forced_singular_serializer(CartSerializer), description="Cart details retrieved successfully."
+            ),
         },
     ),
     add_to_cart=extend_schema(
         operation_id="cart_add_product",
-        description="Add a product to the cart or update its quantity.",
+        description="Add a product to the cart or update its quantity. A product with variants needs a `variant_id`.",
         tags=["Cart"],
         request=AddToCartSerializer,
         responses={
-            200: OpenApiResponse(description="Product added/updated in cart."),
+            200: OpenApiResponse(CartMessage, description="Product added/updated in cart."),
             400: OpenApiResponse(description="Invalid quantity provided."),
             404: OpenApiResponse(description="Product not found."),
         },
     ),
     remove_from_cart=extend_schema(
         operation_id="cart_remove_product",
-        description="Remove a product from the cart.",
+        description="Remove a product from the cart, with all its variants or only one of them.",
         tags=["Cart"],
+        parameters=[OpenApiParameter('variant_id', UUID, description='Remove only this variant.')],
         responses={
-            200: OpenApiResponse(description="Product removed from cart."),
+            200: OpenApiResponse(CartMessage, description="Product removed from cart."),
             404: OpenApiResponse(description="Product not found."),
         },
     ),
@@ -80,6 +89,8 @@ class CartViewSet(viewsets.ViewSet):
             'items': [
                 {
                     'product': item['product'],
+                    'variant': item['variant'],
+                    'variant_needed': item['variant'] is None and item['product'].has_variants,
                     'quantity': item['quantity'],
                     'total_price': item['total_price'],
                 }
@@ -106,11 +117,16 @@ class CartViewSet(viewsets.ViewSet):
         """
         cart = Cart(request)
         product = get_object_or_404(Product, product_id=product_id)
-        serializer = AddToCartSerializer(data=request.data)
+        serializer = AddToCartSerializer(data=request.data, context={'product': product})
 
         if serializer.is_valid():
             data = serializer.validated_data
-            cart.add(product=product, quantity=data.get('quantity', 1), override_quantity=data.get('override', False))
+            cart.add(
+                product=product,
+                quantity=data.get('quantity', 1),
+                override_quantity=data.get('override', False),
+                variant=data['variant_id'],
+            )
             return Response({'message': 'Product added/updated in cart'}, status=status.HTTP_200_OK)
         else:
             logger.error(f"Invalid data provided in cart post: {serializer.errors}")
@@ -131,7 +147,7 @@ class CartViewSet(viewsets.ViewSet):
         cart = Cart(request)
         product = get_object_or_404(Product, product_id=product_id)
         try:
-            cart.remove(product)
+            cart.remove(product, variant_id=request.query_params.get('variant_id'))
             return Response({'message': 'Product removed from cart'}, status=status.HTTP_200_OK)
         except Exception as e:
             logger.error(f"Error removing product from cart: {e}", exc_info=True)

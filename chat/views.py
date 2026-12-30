@@ -1,5 +1,12 @@
 from django.db.models import Q
-from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+    inline_serializer,
+)
+from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -8,6 +15,25 @@ from ecommerce_api.core.mixins import PaginationMixin
 from shop.models import Product
 
 from .models import Message
+
+# The name tells `ApiSchema` that the response has pages.
+ChatSerializer = inline_serializer(
+    'PaginatedChat',
+    {
+        'product': serializers.CharField(),
+        'product_url': serializers.CharField(),
+        'messages': inline_serializer(
+            'ChatMessage',
+            {
+                'sender': serializers.CharField(),
+                'recipient': serializers.CharField(),
+                'content': serializers.CharField(),
+                'timestamp': serializers.DateTimeField(),
+            },
+            many=True,
+        ),
+    },
+)
 
 
 @extend_schema_view(
@@ -20,12 +46,12 @@ from .models import Message
             OpenApiParameter(
                 name="page_size",
                 type=int,
-                description="Number of messages per page (default: 5, max: 50)",
+                description="Number of messages per page (default: 10, max: 100)",
                 required=False,
             ),
         ],
         responses={
-            200: OpenApiResponse(description="Paginated chat messages retrieved successfully."),
+            200: OpenApiResponse(ChatSerializer, description="Paginated chat messages retrieved successfully."),
             404: OpenApiResponse(description="Product not found."),
         },
     )

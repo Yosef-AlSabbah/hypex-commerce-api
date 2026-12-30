@@ -15,6 +15,12 @@ class Coupon(models.Model):
         verbose_name="Discount Percentage",
     )
     max_usage = models.PositiveIntegerField(default=1, verbose_name="Maximum Usage")
+    max_usage_per_customer = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Maximum Usage per Customer",
+        help_text="How many orders of one customer can use it. Empty for no limit.",
+    )
     usage_count = models.PositiveIntegerField(default=0, editable=False, verbose_name="Usage Count")
     min_purchase_amount = models.DecimalField(
         max_digits=10,
@@ -41,12 +47,19 @@ class Coupon(models.Model):
     def is_valid(self):
         return self.active and self.valid_from <= now() <= self.valid_to
 
-    def get_error(self, amount):
-        """Return why this coupon cannot be used for a purchase of `amount`, or None if it can."""
+    def get_error(self, amount, user=None):
+        """
+        Return why this coupon cannot be used for a purchase of `amount`, or None if it can.
+
+        Without a `user`, the limit per customer is not checked. The order checks it.
+        """
         if not self.is_valid():
             return 'Coupon is not valid at this time.'
         if self.usage_count >= self.max_usage:
             return 'This coupon has reached its usage limit.'
+        if self.max_usage_per_customer is not None and user and user.is_authenticated:
+            if self.orders.filter(user=user).exclude(status='canceled').count() >= self.max_usage_per_customer:
+                return 'You have already used this coupon.'
         if amount < self.min_purchase_amount:
             return f'A minimum purchase of {self.min_purchase_amount} is required to use this coupon.'
         return None

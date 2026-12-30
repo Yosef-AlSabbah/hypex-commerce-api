@@ -10,6 +10,31 @@ All notable changes to this project are documented in this file. The format is b
 - `/auth/me/` needs `current_password` to change the password, like `/auth/set-password/`. Clients that change
   the password there have to send it. Accounts without a password can still set one.
 
+### Added
+
+- Variants of a product, such as sizes and colours, with their own price, stock and article number:
+  `/api/v1/products/<slug>/variants/`. Products without variants work as before.
+- `variant_id` when something is added to the cart or removed from it, and the chosen variant in carts and orders.
+- The API documentation shows what the API really sends: the format around every response, all errors, pages, and
+  how to sign in. The tests compare every response with it.
+- Categories below categories: `parent` in a category, all of them at once in `/api/v1/category-tree/`, and the
+  `category` filter includes the products of the categories below.
+- A gallery for every product: `/api/v1/products/<slug>/images/`.
+- `compare_at_price` for the price from before a sale, and the filter `on_sale`.
+- `max_usage_per_customer` limits how often one customer can use a coupon.
+- On PostgreSQL, the search knows the forms of Arabic words as well: articles, common endings, vowel signs and
+  the different ways to write a letter.
+
+### Fixed
+
+- Changing a product while somebody buys it no longer brings back the stock from before the purchase.
+
+### Changed
+
+- In the OpenAPI description, requests and responses have separate schemas (`Product` and `ProductRequest`), and
+  names like `product\_list` lost their backslash. Generate your client again if you use a generated one.
+  The API itself did not change.
+
 ## [2.0.0] - 2026-12-25
 
 ### Security

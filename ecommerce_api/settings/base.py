@@ -189,7 +189,7 @@ REST_FRAMEWORK = {
         'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ),
-    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_SCHEMA_CLASS': 'ecommerce_api.core.schema.ApiSchema',
     'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend'],
     'EXCEPTION_HANDLER': 'ecommerce_api.core.exceptions.custom_exception_handler',
     'DEFAULT_PAGINATION_CLASS': 'ecommerce_api.utils.pagination.CustomPageNumberPagination',
@@ -244,20 +244,26 @@ SIMPLE_JWT = {
 #      ╰──────────────────────────────────────────────────────────╯
 # ─────────────── Configure Openapi Schema For A Scalable Ecommerce Api ────────────────
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Hypex eCommerce API Documentation",
-    "DESCRIPTION": "RESTful eCommerce API built with Django, JWT, Redis, Celery and WebSockets.",
+    "TITLE": "Hypex eCommerce API",
+    "DESCRIPTION": (BASE_DIR / "ecommerce_api/core/description.md").read_text(encoding="utf-8"),
     "VERSION": "2.0.0",
-    "SERVE_INCLUDE_SCHEMA": True,  # Enables schema serving at runtime
-    "SCHEMA_PATH_PREFIX": "/api/v1",  # Filter paths for the documented schema
-    # Enforce strict validation and clean documentation
-    "SORT_OPERATIONS": True,  # Sort operations alphabetically by path and method
-    "SORT_SCHEMA_BY_TAGS": True,  # Sort schema tags alphabetically
-    "ENUM_NAME_OVERRIDES": {},  # Customize enum names if needed
-    "COMPONENT_SPLIT_REQUEST": False,  # Avoid splitting components for requests and responses unnecessarily
-    # Ensure compatibility with DELETE methods accepting body payloads
-    "ENABLE_DELETE_METHODS_WITH_BODY": True,
-    # "ENABLE_DELETE_METHODS_WITH_BODY": False,
-    # Tags and grouping
+    "LICENSE": {"name": "MIT", "url": "https://github.com/Yosef-AlSabbah/hypex-commerce-api/blob/master/LICENSE"},
+    "EXTERNAL_DOCS": {"description": "Source code", "url": "https://github.com/Yosef-AlSabbah/hypex-commerce-api"},
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": "/api/v1",
+    # Fields that are only sent or only received are not mixed, so that generated clients have the right types.
+    "COMPONENT_SPLIT_REQUEST": True,
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "ecommerce_api.core.schema.remove_paginated_components",
+    ],
+    "SWAGGER_UI_SETTINGS": {
+        "deepLinking": True,
+        "persistAuthorization": True,
+        "displayRequestDuration": True,
+        "filter": True,
+        "docExpansion": "none",
+    },
     "TAGS": [
         {"name": "User Management", "description": "Endpoints for managing user profiles, accounts, and related data."},
         {"name": "User Authentication", "description": "Endpoints for user login, logout, and authentication."},
@@ -270,17 +276,12 @@ SPECTACULAR_SETTINGS = {
         {"name": "Addresses", "description": "Delivery addresses of the current user."},
         {"name": "Shipping", "description": "Cities and shipping costs."},
         {"name": "Products", "description": "Products, search and recommendations."},
+        {"name": "Variants", "description": "Versions of a product that are sold separately, like sizes and colours."},
+        {"name": "Images", "description": "The gallery of a product."},
         {"name": "Wishlist", "description": "Saved products of the current user."},
-        {"name": "Reports", "description": "Numbers for staff."},
         {"name": "Reviews", "description": "Endpoints for managing product reviews."},
+        {"name": "Reports", "description": "Numbers for staff."},
     ],
-    # Authentication configuration
-    "SECURITY": [
-        {"bearerAuth": []},  # Assuming you're using Bearer/Token-based authentication
-    ],
-    # Deprecation warnings
-    "APPEND_PATH_TO_TAGS": False,  # Do not append path to tags; keeps tags clean
-    "SCHEMA_EXTENSIONS": [],  # Add custom schema extensions if needed
 }
 
 #      ╭──────────────────────────────────────────────────────────╮

@@ -12,6 +12,11 @@ from orders.models import Order, OrderItem, OrderStatusChange
 from orders.services import cancel_order, change_status, create_order
 
 
+@extend_schema_field(serializers.CharField(allow_null=True))
+class NullableNameField(serializers.StringRelatedField):
+    """The name of something that can be missing."""
+
+
 class OrderItemSerializer(serializers.ModelSerializer):
     """
     Serializer for the OrderItem model.
@@ -20,10 +25,24 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
     product = serializers.SerializerMethodField()
     price = serializers.DecimalField(max_digits=10, decimal_places=2)
+    variant_id = serializers.UUIDField(allow_null=True)
+    variant_options = serializers.DictField(
+        child=serializers.CharField(), help_text='The options at the time of the order. Empty without a variant.'
+    )
 
     class Meta:
         model = OrderItem
-        fields = ('product', 'product_id', 'product_name', 'unit_price', 'quantity', 'price')
+        fields = (
+            'product',
+            'product_id',
+            'product_name',
+            'variant_id',
+            'variant_options',
+            'sku',
+            'unit_price',
+            'quantity',
+            'price',
+        )
 
     @extend_schema_field(str)
     def get_product(self, item):
@@ -58,9 +77,9 @@ class OrderSerializer(serializers.ModelSerializer):
 
     items = OrderItemSerializer(many=True, read_only=True)
     history = OrderStatusChangeSerializer(many=True, read_only=True)
-    user = serializers.StringRelatedField()
+    user = NullableNameField()
     address = serializers.SerializerMethodField()
-    coupon = serializers.StringRelatedField()
+    coupon = NullableNameField()
     status = serializers.CharField(source='get_status_display')
     payment_status = serializers.CharField(source='get_payment_status_display')
 
@@ -181,7 +200,7 @@ class OrderCreateSerializer(serializers.Serializer):
             data['coupon'] = None
             return data
 
-        error = coupon.get_error(cart.get_total_price())
+        error = coupon.get_error(cart.get_total_price(), self.context['request'].user)
         if error:
             raise ValidationError({'coupon_code': error})
 

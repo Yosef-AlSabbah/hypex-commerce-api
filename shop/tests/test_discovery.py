@@ -42,6 +42,23 @@ class SearchTest(CatalogueTestCase):
         self.assertEqual(self.find('zzzzzz'), [])
 
     @skipUnlessDBFeature('has_select_for_update_skip_locked')
+    def test_arabic_words(self):
+        for name in ('السماعات اللاسلكية', 'قميص أحمر', 'حقيبة مدرسية', 'Running shoes للرجال'):
+            self.product(name)
+        for term, name in (
+            ('سماعة', 'السماعات اللاسلكية'),
+            ('سماعات', 'السماعات اللاسلكية'),
+            ('القميص', 'قميص أحمر'),
+            ('احمر', 'قميص أحمر'),
+            ('الأحمر', 'قميص أحمر'),
+            ('حقيبه', 'حقيبة مدرسية'),
+            ('قَمِيص', 'قميص أحمر'),
+            ('shoe رجال', 'Running shoes للرجال'),
+        ):
+            with self.subTest(term=term):
+                self.assertEqual(self.find(term), [name])
+
+    @skipUnlessDBFeature('has_select_for_update_skip_locked')
     def test_postgresql_uses_the_indexes(self):
         with connection.cursor() as cursor:
             cursor.execute('SET LOCAL enable_seqscan = off')

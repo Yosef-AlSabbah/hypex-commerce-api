@@ -1,8 +1,8 @@
 from django.shortcuts import render
 from django.views import View
 from djoser.views import UserViewSet as BaseUserViewSet
-from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework import status, viewsets
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -14,11 +14,19 @@ from rest_framework_simplejwt.views import TokenRefreshView as BaseTokenRefreshV
 from rest_framework_simplejwt.views import TokenVerifyView as BaseTokenVerifyView
 
 from ecommerce_api.core.api_standard_response import ApiResponse
+from ecommerce_api.core.schema import message_response
 from sms import views as sms_views
 from sms.services import OTPError, confirm_phone
 
 from .models import Address, Profile
-from .serializers import AddressSerializer, RefreshTokenSerializer, UserProfileSerializer
+from .serializers import (
+    AddressSerializer,
+    RefreshTokenSerializer,
+    RegisteredUserSerializer,
+    UserProfileSerializer,
+)
+
+ProfileMessage = message_response('ProfileMessage', UserProfileSerializer())
 
 
 class UserViewSet(BaseUserViewSet):
@@ -35,7 +43,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['GET'],
         responses={
-            200: UserProfileSerializer,
+            200: ProfileMessage,
             400: OpenApiResponse(description="Invalid request."),
         },
     )
@@ -45,7 +53,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['PUT'],
         responses={
-            200: UserProfileSerializer,
+            200: ProfileMessage,
             400: OpenApiResponse(description="Invalid request."),
         },
     )
@@ -55,7 +63,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['PATCH'],
         responses={
-            200: UserProfileSerializer,
+            200: ProfileMessage,
             400: OpenApiResponse(description="Invalid request."),
         },
     )
@@ -65,8 +73,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['DELETE'],
         responses={
-            204: OpenApiResponse(description="No Content"),
-            400: OpenApiResponse(description="Invalid request."),
+            204: OpenApiResponse(description="The account was deleted."),
         },
     )
     @action(detail=False, methods=['get', 'put', 'patch', 'delete'])
@@ -102,10 +109,10 @@ class UserViewSet(BaseUserViewSet):
         methods=['POST'],
         responses={
             201: OpenApiResponse(
-                description="User successfully registered. Please check your email to activate your account."
+                message_response('RegisteredMessage', RegisteredUserSerializer()),
+                description="User successfully registered. Please check your email to activate your account.",
             ),
             400: OpenApiResponse(description="Invalid request."),
-            500: OpenApiResponse(description="An internal error occurred."),
         },
     )
     def create(self, request, *args, **kwargs):
@@ -127,7 +134,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Authentication"],
         methods=['POST'],
         responses={
-            200: OpenApiResponse(description="Account successfully activated."),
+            204: OpenApiResponse(description="Account successfully activated."),
             400: OpenApiResponse(description="Invalid activation key."),
         },
     )
@@ -146,7 +153,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['POST'],
         responses={
-            200: OpenApiResponse(description="Password successfully updated."),
+            204: OpenApiResponse(description="Password successfully updated."),
             400: OpenApiResponse(description="Invalid password input."),
         },
     )
@@ -165,7 +172,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['POST'],
         responses={
-            200: OpenApiResponse(description="Password reset email sent."),
+            204: OpenApiResponse(description="Password reset email sent."),
             400: OpenApiResponse(description="Invalid email address."),
         },
     )
@@ -182,7 +189,7 @@ class UserViewSet(BaseUserViewSet):
         tags=["User Management"],
         methods=['POST'],
         responses={
-            200: OpenApiResponse(description="Password successfully reset."),
+            204: OpenApiResponse(description="Password successfully reset."),
             400: OpenApiResponse(description="Invalid token or password."),
         },
     )
@@ -198,7 +205,12 @@ class UserViewSet(BaseUserViewSet):
         description="Check if the authenticated user has staff privileges.",
         tags=["User Management"],
         responses={
-            200: OpenApiResponse(description="Staff status retrieved successfully."),
+            200: OpenApiResponse(
+                inline_serializer(
+                    'StaffCheck', {'is_staff': serializers.BooleanField(), 'message': serializers.CharField()}
+                ),
+                description="Staff status retrieved successfully.",
+            ),
             401: OpenApiResponse(description="Authentication required."),
         },
     )
@@ -226,8 +238,12 @@ class TokenObtainPairView(BaseTokenObtainPairView):
         description="Obtain a new pair of access and refresh tokens.",
         tags=["User Authentication"],
         responses={
-            200: OpenApiResponse(description="Token successfully obtained."),
-            400: OpenApiResponse(description="Invalid credentials."),
+            200: OpenApiResponse(
+                message_response('TokenPairMessage', sms_views.TokenPairSerializer()),
+                description="Token successfully obtained.",
+            ),
+            400: OpenApiResponse(description="A field is missing."),
+            401: OpenApiResponse(description="Invalid credentials."),
         },
     )
     def post(self, request, *args, **kwargs):
@@ -245,8 +261,12 @@ class TokenRefreshView(BaseTokenRefreshView):
         description="Refresh an access token using a refresh token.",
         tags=["User Authentication"],
         responses={
-            200: OpenApiResponse(description="Access token successfully refreshed."),
-            400: OpenApiResponse(description="Invalid refresh token."),
+            200: OpenApiResponse(
+                message_response('TokenRefreshMessage', sms_views.TokenPairSerializer()),
+                description="A new pair. The refresh token that was sent can no longer be used.",
+            ),
+            400: OpenApiResponse(description="A field is missing."),
+            401: OpenApiResponse(description="Invalid or expired refresh token."),
         },
     )
     def post(self, request, *args, **kwargs):
@@ -266,7 +286,10 @@ class TokenVerifyView(BaseTokenVerifyView):
         description="Verify if an access token is valid.",
         tags=["User Authentication"],
         responses={
-            200: OpenApiResponse(description="Token is valid."),
+            200: OpenApiResponse(
+                message_response('TokenVerifyMessage', serializers.DictField(help_text='Always empty.')),
+                description="Token is valid.",
+            ),
             401: OpenApiResponse(description="Token is invalid or expired."),
         },
     )
@@ -360,6 +383,18 @@ class RequestOTP(sms_views.RequestOTP):
 
     def error(self, message, status_code=status.HTTP_400_BAD_REQUEST):
         return Response({'error': message}, status=status_code)
+
+    @extend_schema(
+        tags=['User Authentication'],
+        request=sms_views.RequestOTPSerializer,
+        responses={
+            200: OpenApiResponse(message_response('CodeSentMessage'), description='The code was sent.'),
+            400: OpenApiResponse(description='The phone number is missing or invalid.'),
+            500: OpenApiResponse(description='The code could not be sent.'),
+        },
+    )
+    def post(self, request):
+        return super().post(request)
 
     def sent(self):
         return Response({'message': 'OTP sent successfully'})

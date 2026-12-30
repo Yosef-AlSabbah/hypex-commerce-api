@@ -1,7 +1,7 @@
 from logging import getLogger
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
-from rest_framework import permissions, status, viewsets
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view, inline_serializer
+from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -10,6 +10,8 @@ from coupons.models import Coupon
 from coupons.serializers import CouponSerializer
 
 logger = getLogger(__name__)
+
+CouponDetail = inline_serializer('CouponDetail', {'detail': serializers.CharField()})
 
 
 @extend_schema_view(
@@ -33,7 +35,7 @@ logger = getLogger(__name__)
         description="Only staff can update a coupon. Prevent modification of the `code` field.",
         tags=["Coupons"],
         responses={
-            200: OpenApiResponse(description="Coupon updated successfully."),
+            200: OpenApiResponse(CouponSerializer, description="Coupon updated successfully."),
             400: OpenApiResponse(description="Coupon code cannot be modified or bad request."),
         },
     ),
@@ -42,7 +44,7 @@ logger = getLogger(__name__)
         description="Only staff can partially update a coupon. Prevent modification of the `code` field.",
         tags=["Coupons"],
         responses={
-            200: OpenApiResponse(description="Coupon updated successfully."),
+            200: OpenApiResponse(CouponSerializer, description="Coupon updated successfully."),
             400: OpenApiResponse(description="Coupon code cannot be modified or bad request."),
         },
     ),
@@ -51,15 +53,25 @@ logger = getLogger(__name__)
         description="Only staff can delete a coupon. Mark the coupon as inactive instead.",
         tags=["Coupons"],
         responses={
-            200: OpenApiResponse(description="Coupon has been marked as inactive."),
+            200: OpenApiResponse(CouponDetail, description="Coupon has been marked as inactive."),
         },
     ),
     apply=extend_schema(
         operation_id="coupon_apply",
         description="Apply a coupon by its code.",
         tags=["Coupons"],
+        request=inline_serializer('ApplyCoupon', {'code': serializers.CharField()}),
         responses={
-            200: OpenApiResponse(description="Coupon applied successfully."),
+            200: OpenApiResponse(
+                inline_serializer(
+                    'CouponApplied',
+                    {
+                        'detail': serializers.CharField(),
+                        'discount': serializers.IntegerField(help_text='Percentage of the price of the items.'),
+                    },
+                ),
+                description="Coupon applied successfully.",
+            ),
             400: OpenApiResponse(description="Coupon code is required or coupon is not valid at this time."),
             404: OpenApiResponse(description="Invalid or inactive coupon code."),
         },
@@ -122,7 +134,7 @@ class CouponViewSet(viewsets.ModelViewSet):
             except Coupon.DoesNotExist:
                 return Response({"detail": "Invalid or inactive coupon code."}, status=status.HTTP_404_NOT_FOUND)
 
-            error = coupon.get_error(cart.get_total_price())
+            error = coupon.get_error(cart.get_total_price(), request.user)
             if error:
                 return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
 

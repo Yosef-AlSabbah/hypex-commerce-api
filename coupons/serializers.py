@@ -12,6 +12,7 @@ class CouponSerializer(serializers.ModelSerializer):
             'valid_to',
             'discount',
             'max_usage',
+            'max_usage_per_customer',
             'usage_count',
             'min_purchase_amount',
             'active',

@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import transaction
 
 from orders.models import Order, OrderStatusChange
-from orders.services import InsufficientStock, change_status, reserve_stock
+from orders.services import InsufficientStock, VariantNeeded, change_status, check_stock, reserve_stock
 from shipping.tasks import create_postex_shipment_task
 
 from .gateways import get_gateway
@@ -41,9 +41,12 @@ def start_payment(order, callback_url):
     if order.status != Order.Status.PENDING:
         raise PaymentError('This order cannot be paid.')
     if not order.stock_reserved:
-        for item in order.items.select_related('product'):
-            if item.product is None or item.product.stock < item.quantity:
-                raise PaymentError(f'Insufficient stock for product: {item.product_name}')
+        try:
+            check_stock(order)
+        except VariantNeeded as error:
+            raise PaymentError(error.message) from error
+        except InsufficientStock as error:
+            raise PaymentError(f'Insufficient stock for product: {error.product_name}') from error
 
     gateway = get_gateway()
     response = gateway.create_payment_request(
