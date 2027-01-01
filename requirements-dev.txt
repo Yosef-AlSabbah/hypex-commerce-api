@@ -38,17 +38,15 @@ billiard==4.3.2
     #   celery
 boolean-py==5.0
     # via license-expression
-cachecontrol==0.15.0
-    # via pip-audit
-cbor2==5.9.0 ; platform_python_implementation == 'PyPy'
+cachecontrol[filecache]==0.15.0
+    # via
+    #   cachecontrol
+    #   pip-audit
+cbor2==6.3.0
     # via
     #   -r requirements.txt
     #   autobahn
-cbor2==6.3.0 ; platform_python_implementation != 'PyPy'
-    # via
-    #   -r requirements.txt
-    #   autobahn
-celery==5.7.0
+celery[redis]==5.7.0
     # via
     #   -r requirements.txt
     #   django-celery-beat
@@ -94,13 +92,11 @@ click-repl==0.4.1
     # via
     #   -r requirements.txt
     #   celery
-colorama==0.4.6 ; sys_platform == 'win32'
-    # via pytest
 constantly==23.10.4
     # via
     #   -r requirements.txt
     #   twisted
-coverage==7.18.0
+coverage[toml]==7.18.1
     # via
     #   -r requirements-dev.in
     #   pytest-cov
@@ -200,7 +196,9 @@ h11==0.16.0
     #   -r requirements.txt
     #   uvicorn
 httptools==0.9.0
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   uvicorn
 humanize==4.17.0
     # via
     #   -r requirements.txt
@@ -237,13 +235,13 @@ jsonschema-specifications==2025.9.1
     # via
     #   -r requirements.txt
     #   jsonschema
-kombu==5.7.0
+kombu[redis]==5.7.0
     # via
     #   -r requirements.txt
     #   celery
 license-expression==30.4.4
     # via cyclonedx-python-lib
-markdown==3.11.4
+markdown==3.11.5
     # via -r requirements.txt
 markdown-it-py==4.4.0
     # via rich
@@ -268,14 +266,13 @@ packaging==26.3
     # via
     #   -r requirements.txt
     #   incremental
+    #   kombu
     #   pip-audit
     #   pip-requirements-parser
     #   pytest
     #   virtualenv
 pillow==13.0.0
     # via -r requirements.txt
-pip==26.3.1
-    # via pip-api
 pip-api==0.0.35
     # via pip-audit
 pip-audit==2.10.1
@@ -301,13 +298,15 @@ prompt-toolkit==3.0.53
     # via
     #   -r requirements.txt
     #   click-repl
-psycopg==3.3.11
+psycopg[binary]==3.3.11
     # via -r requirements.txt
-psycopg-binary==3.3.11 ; implementation_name != 'pypy'
-    # via -r requirements.txt
+psycopg-binary==3.3.11
+    # via
+    #   -r requirements.txt
+    #   psycopg
 py-serializable==2.2.0
     # via cyclonedx-python-lib
-pycparser==3.12 ; implementation_name != 'PyPy'
+pycparser==3.12
     # via
     #   -r requirements.txt
     #   cffi
@@ -315,7 +314,7 @@ pygments==2.21.1
     # via
     #   pytest
     #   rich
-pyjwt==2.15.1
+pyjwt[crypto]==2.15.1
     # via
     #   -r requirements.txt
     #   djangorestframework-simplejwt
@@ -349,7 +348,9 @@ python-dateutil==2.9.0.post0
 python-discovery==1.9.16
     # via virtualenv
 python-dotenv==1.2.4
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   uvicorn
 python-slugify==9.2.1
     # via -r requirements.txt
 python3-openid==3.2.0
@@ -365,11 +366,13 @@ pyyaml==6.0.5
     #   -r requirements.txt
     #   drf-spectacular
     #   pre-commit
+    #   uvicorn
 redis==8.2.1
     # via
     #   -r requirements.txt
     #   channels-redis
     #   django-redis
+    #   kombu
 referencing==0.37.0
     # via
     #   -r requirements.txt
@@ -430,7 +433,7 @@ tornado==6.6.2
     # via
     #   -r requirements.txt
     #   flower
-twisted==26.10.0
+twisted[tls]==26.10.0
     # via
     #   -r requirements.txt
     #   daphne
@@ -441,30 +444,16 @@ txaio==26.12.1
 typing-extensions==4.16.0
     # via
     #   -r requirements.txt
-    #   anyio
     #   click-repl
-    #   cyclonedx-python-lib
-    #   django-redis
-    #   psycopg
-    #   pyopenssl
-    #   referencing
     #   twisted
 tzdata==2026.6
     # via
     #   -r requirements.txt
-    #   django
     #   django-celery-beat
-    #   kombu
-    #   psycopg
-    #   tzlocal
 tzlocal==5.4.5
     # via
     #   -r requirements.txt
     #   celery
-u-msgpack-python==2.9.0 ; platform_python_implementation != 'CPython'
-    # via
-    #   -r requirements.txt
-    #   autobahn
 ujson==6.1.0
     # via
     #   -r requirements.txt
@@ -477,10 +466,12 @@ urllib3==2.8.1
     # via
     #   -r requirements.txt
     #   requests
-uvicorn==0.58.0
+uvicorn[standard]==0.58.0
     # via -r requirements.txt
-uvloop==0.24.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
-    # via -r requirements.txt
+uvloop==0.24.0
+    # via
+    #   -r requirements.txt
+    #   uvicorn
 vine==5.1.0
     # via
     #   -r requirements.txt
@@ -490,13 +481,17 @@ vine==5.1.0
 virtualenv==21.19.0
     # via pre-commit
 watchfiles==1.3.0
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   uvicorn
 wcwidth==0.9.6
     # via
     #   -r requirements.txt
     #   prompt-toolkit
 websockets==17.4
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   uvicorn
 zope-interface==8.7
     # via
     #   -r requirements.txt
